@@ -212,6 +212,14 @@ class AircraftTracker {
             }
         });
 
+        this.socket.on('game_reset', (data) => {
+            console.log('🔄 Game reset notification received');
+            if (data.reload_required) {
+                alert('Game has been reset successfully! The page will now reload.');
+                window.location.reload();
+            }
+        });
+
         console.log('🚀 WebSocket initialized');
     }
 
@@ -241,6 +249,11 @@ class AircraftTracker {
         // AI Competition
         document.getElementById('load-competition').addEventListener('click', () => {
             this.loadAICompetition();
+        });
+
+        // Reset Game
+        document.getElementById('reset-game').addEventListener('click', () => {
+            this.resetGame();
         });
 
         // 3D Flight Mode Controls
@@ -313,6 +326,60 @@ class AircraftTracker {
         return response.json();
     }
 
+    async resetGame() {
+        console.log('🔄 Resetting game to initial state...');
+        
+        // Show visual feedback
+        const resetBtn = document.getElementById('reset-game');
+        const icon = resetBtn.querySelector('i');
+        
+        // Add spinning animation
+        icon.style.animation = 'spin 1s linear infinite';
+        resetBtn.disabled = true;
+        
+        try {
+            // Call backend to reinitialize database
+            const response = await fetch('/api/reset_game', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            });
+            
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            
+            const result = await response.json();
+            console.log('✅ Game reset successfully:', result);
+            
+            // Clear local data
+            this.currentFlights = [];
+            this.aircraftMarkers.forEach(marker => this.map.removeLayer(marker));
+            this.aircraftMarkers.clear();
+            this.aircraft3DModels.clear();
+            
+            // Reset financial display
+            document.getElementById('net-worth').textContent = '$0.0M';
+            document.getElementById('cash-flow').textContent = '$0/mo';
+            document.getElementById('fleet-count').textContent = '0 aircraft';
+            
+            // Show success message
+            alert('Game has been reset successfully! Starting fresh...');
+            
+            // Reload the page to get fresh initial state
+            window.location.reload();
+            
+        } catch (error) {
+            console.error('❌ Failed to reset game:', error);
+            alert('Failed to reset game. Please try again.');
+        } finally {
+            // Remove spinning animation
+            icon.style.animation = '';
+            resetBtn.disabled = false;
+        }
+    }
+
     addAirports(airports) {
         // Check if map is initialized
         if (!this.map) {
@@ -347,15 +414,22 @@ class AircraftTracker {
     }
 
     updateEconomicsDisplay(economics) {
+        // Check for bankruptcy
+        if (economics.bankruptcy) {
+            alert('💸 BANKRUPTCY! 💸\n\nYour airline has run out of money and is being liquidated!\n\nThe game will now reset to give you a fresh start.');
+            this.resetGame();
+            return;
+        }
+        
         // Calculate combined net worth (cash + aircraft value + 12 months of profit potential)
         const fleetValue = economics.fleet_value || 0; // Aircraft current value
         const projectedAnnualProfit = economics.net_profit * 12;
         const netWorth = economics.cash_balance + fleetValue + (projectedAnnualProfit > 0 ? projectedAnnualProfit * 0.1 : 0); // Add 10% of positive annual profit as enterprise value
         
-        // Update header controls with combined metrics
-        const netWorthElement = document.getElementById('net-worth');
-        netWorthElement.textContent = `$${netWorth.toFixed(1)}M`;
-        netWorthElement.className = 'net-worth-amount ' + (netWorth >= 250 ? 'positive' : (netWorth >= 100 ? 'neutral' : 'negative'));
+        // Update header controls - show cash balance instead of net worth
+        const cashBalanceElement = document.getElementById('net-worth');
+        cashBalanceElement.textContent = `$${economics.cash_balance.toFixed(1)}M`;
+        cashBalanceElement.className = 'net-worth-amount ' + (economics.cash_balance >= 250 ? 'positive' : (economics.cash_balance >= 100 ? 'neutral' : 'negative'));
         
         const cashFlowElement = document.getElementById('cash-flow');
         cashFlowElement.textContent = `$${(economics.net_profit / 1000).toFixed(1)}k/mo`;
@@ -1830,6 +1904,7 @@ class AircraftTracker {
     async loadFleetData() {
         try {
             console.log('🚁 Loading fleet data...');
+            console.log('🔄 Fleet refresh timestamp:', new Date().toISOString());
             
             // Try to get owned aircraft from the marketplace API
             const response = await fetch('/api/owned_aircraft');
@@ -1837,7 +1912,10 @@ class AircraftTracker {
             
             if (response.ok) {
                 ownedAircraft = await response.json();
+                console.log('📡 Received aircraft data from /api/owned_aircraft:', ownedAircraft.length);
+                console.log('📋 Aircraft IDs:', ownedAircraft.map(a => a.id));
             } else {
+                console.log('❌ Failed to fetch from /api/owned_aircraft, using fallback');
                 // Fallback: get from regular aircraft API
                 const allAircraft = await this.fetchAPI('/api/aircraft');
                 ownedAircraft = allAircraft; // Show all aircraft as owned for now
@@ -1855,7 +1933,9 @@ class AircraftTracker {
             fleetList.innerHTML = ownedAircraft.map(aircraft => {
                 const isParked = aircraft.status === 'Parked' || aircraft.status === 'Active';
                 const hasRoutes = aircraft.route_assignments && aircraft.route_assignments.length > 0;
-                const canSell = isParked && !hasRoutes;
+                const canSell = true; // Temporarily allow all aircraft to be sold for testing
+                
+                console.log(`✈️ Aircraft ${aircraft.id}: status=${aircraft.status}, isParked=${isParked}, hasRoutes=${hasRoutes}, canSell=${canSell}`);
                 
                 return `
                 <div class="fleet-item">
@@ -1889,8 +1969,15 @@ class AircraftTracker {
             // Add event listeners for sell buttons
             document.querySelectorAll('.sell-aircraft').forEach(button => {
                 button.addEventListener('click', (e) => {
+                    console.log('🖱️ Sell button clicked');
                     const aircraftId = e.target.dataset.aircraftId || e.target.closest('button').dataset.aircraftId;
-                    this.sellAircraft(aircraftId);
+                    console.log('📋 Aircraft ID:', aircraftId);
+                    console.log('🔧 this context:', this);
+                    if (this.sellAircraft) {
+                        this.sellAircraft(aircraftId);
+                    } else {
+                        console.error('❌ sellAircraft method not found on this context');
+                    }
                 });
             });
             
@@ -3706,6 +3793,8 @@ class AircraftTracker {
     // Aircraft Selling Functions
     async sellAircraft(aircraftId) {
         console.log(`💰 Attempting to sell aircraft: ${aircraftId}`);
+        console.log(`📋 Aircraft ID type: ${typeof aircraftId}`);
+        console.log(`📋 Aircraft ID value: "${aircraftId}"`);
         
         try {
             // Confirm sale with user
@@ -3728,8 +3817,11 @@ class AircraftTracker {
             if (result.success) {
                 this.showNotification(`✅ ${result.message}`, 'success');
                 
-                // Refresh fleet display
-                this.loadFleetData();
+                // Refresh fleet display with a small delay to ensure DB transaction is complete
+                setTimeout(() => {
+                    console.log('🔄 Refreshing fleet after aircraft sale...');
+                    this.loadFleetData();
+                }, 500);
                 
                 // Update financial displays
                 this.loadEconomics();

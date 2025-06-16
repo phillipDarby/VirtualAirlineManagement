@@ -29,7 +29,6 @@ socketio = SocketIO(app, cors_allowed_origins="*")
 
 # Global variables
 config_manager = ConfigManager()
-ai_competition = AICompetitionManager("airline_game.db")
 
 # Initialize database if it doesn't exist
 def initialize_database_if_needed():
@@ -49,6 +48,7 @@ def initialize_database_if_needed():
 db_path = initialize_database_if_needed()
 route_economics = RouteEconomics(db_path)
 aircraft_marketplace = AircraftMarketplace(db_path)
+ai_competition = AICompetitionManager(db_path)
 
 # Time speed multiplier (global setting)
 time_speed = 1.0
@@ -509,11 +509,33 @@ def api_sell_aircraft():
         
         print(f"💰 Selling aircraft: {aircraft_id}")
         
-        # Initialize marketplace
-        marketplace = AircraftMarketplace("airline_game.db")
+        # Use the global marketplace instance (same database as other operations)
+        global aircraft_marketplace
+        
+        print(f"📂 Using database: {aircraft_marketplace.db_path}")
+        
+        # Check if aircraft exists before sale
+        with sqlite3.connect(aircraft_marketplace.db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM owned_aircraft WHERE id = ?", (aircraft_id,))
+            count_before = cursor.fetchone()[0]
+            print(f"✈️ Aircraft found before sale: {count_before}")
         
         # Attempt to sell aircraft
-        success, message, sale_price = marketplace.sell_aircraft(aircraft_id)
+        success, message, sale_price = aircraft_marketplace.sell_aircraft(aircraft_id)
+        
+        print(f"📊 Sale result: success={success}, message={message}, price={sale_price}")
+        
+        # Check if aircraft exists after sale
+        with sqlite3.connect(aircraft_marketplace.db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM owned_aircraft WHERE id = ?", (aircraft_id,))
+            count_after = cursor.fetchone()[0]
+            print(f"✈️ Aircraft found after sale: {count_after}")
+            
+            cursor.execute("SELECT COUNT(*) FROM owned_aircraft")
+            total_aircraft = cursor.fetchone()[0]
+            print(f"🚁 Total aircraft remaining: {total_aircraft}")
         
         return jsonify({
             'success': success,
@@ -536,11 +558,11 @@ def api_aircraft_resale_value(aircraft_id):
     try:
         print(f"📊 Getting resale value for: {aircraft_id}")
         
-        # Initialize marketplace
-        marketplace = AircraftMarketplace("airline_game.db")
+        # Use the global marketplace instance (same database as other operations)
+        global aircraft_marketplace
         
         # Get resale value
-        found, current_value, net_proceeds = marketplace.get_aircraft_resale_value(aircraft_id)
+        found, current_value, net_proceeds = aircraft_marketplace.get_aircraft_resale_value(aircraft_id)
         
         if not found:
             return jsonify({
@@ -773,20 +795,26 @@ def api_sync_aircraft():
                 # Insert into fleet
                 fleet_query = """
                     INSERT OR REPLACE INTO fleet 
-                    (id, registration, airframeIcao, logLocation, airlineCode, status)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    (id, aircraft_id, model, registration, status, location, last_updated, airlineCode, airframeIcao, logLocation)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """
                 
                 # Use a sequential ID for fleet
                 fleet_id = len([r for r in conn.execute("SELECT id FROM fleet").fetchall()]) + 1
                 
+                from datetime import datetime
+                
                 conn.execute(fleet_query, (
-                    fleet_id,
-                    registration,
-                    icao_code,
-                    location,
-                    1,  # airlineCode
-                    'active'
+                    fleet_id,           # id
+                    aircraft_id,        # aircraft_id
+                    model,              # model
+                    registration,       # registration  
+                    'active',          # status
+                    location,          # location
+                    datetime.now().isoformat(),  # last_updated
+                    1,                 # airlineCode
+                    icao_code,         # airframeIcao
+                    location           # logLocation
                 ))
             
             conn.commit()
@@ -970,8 +998,11 @@ def api_economics():
         annual_profit = net_profit * 12
         roi = (annual_profit / (base_investment * 1000000)) * 100 if base_investment > 0 else 0
         
+        # Check for bankruptcy
+        bankruptcy = cash_balance < 0
+        
         return jsonify({
-            'cash_balance': cash_balance,
+            'cash_balance': cash_balance / 1000000,  # Convert to millions
             'fleet_value': fleet_value,
             'monthly_revenue': monthly_revenue,
             'monthly_costs': monthly_costs,
@@ -979,7 +1010,8 @@ def api_economics():
             'roi': roi,
             'cost_breakdown': cost_breakdown,
             'route_performance': route_performance,
-            'fleet_size': len(aircraft)
+            'fleet_size': len(aircraft),
+            'bankruptcy': bankruptcy
         })
         
     except Exception as e:
@@ -1110,6 +1142,78 @@ def api_route_competition(origin, destination):
             'success': False,
             'message': f'Failed to get route competition: {str(e)}'
         })
+
+@app.route('/api/reset_game', methods=['POST'])
+def reset_game():
+    """Reset the entire game to initial state by deleting and recreating the database"""
+    try:
+        print("🔄 Resetting game database...")
+        
+        import os
+        import subprocess
+        import sys
+        import time
+        
+        # Get the project root directory
+        project_dir = os.path.dirname(os.path.abspath(__file__))
+        
+        # Database files to remove
+        db_files = ['userdata.db', 'config.ini']
+        
+        # Remove existing database files
+        for db_file in db_files:
+            db_path = os.path.join(project_dir, db_file)
+            if os.path.exists(db_path):
+                try:
+                    os.remove(db_path)
+                    print(f"🗑️ Removed {db_file}")
+                except OSError as e:
+                    print(f"⚠️ Could not remove {db_file}: {e}")
+        
+        # Wait a moment for file system to update
+        time.sleep(0.5)
+        
+        # Run the initial setup script to recreate everything
+        setup_script = os.path.join(project_dir, 'scripts', 'initial_setup.py')
+        
+        if os.path.exists(setup_script):
+            # Execute the setup script
+            result = subprocess.run([sys.executable, setup_script], 
+                                  capture_output=True, text=True, cwd=project_dir)
+            
+            if result.returncode == 0:
+                print("✅ Database reset successfully")
+                
+                # Trigger a global refresh of all connected clients
+                socketio.emit('game_reset', {
+                    'message': 'Game has been reset to initial state',
+                    'reload_required': True
+                })
+                
+                return jsonify({
+                    'success': True,
+                    'message': 'Game has been reset to initial state',
+                    'output': result.stdout
+                })
+            else:
+                print(f"❌ Setup script failed: {result.stderr}")
+                return jsonify({
+                    'success': False,
+                    'message': f'Failed to reset database: {result.stderr}'
+                }), 500
+        else:
+            print(f"❌ Setup script not found at: {setup_script}")
+            return jsonify({
+                'success': False,
+                'message': 'Setup script not found'
+            }), 500
+            
+    except Exception as e:
+        print(f"❌ Reset game error: {e}")
+        return jsonify({
+            'success': False,
+            'message': f'Failed to reset game: {str(e)}'
+        }), 500
 
 if __name__ == '__main__':
     # Start background thread for aircraft updates

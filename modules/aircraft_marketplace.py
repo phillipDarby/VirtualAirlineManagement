@@ -422,7 +422,7 @@ class AircraftMarketplace:
         # Calculate financing terms
         monthly_payment = 0
         remaining_payments = 0
-        purchase_price = market_aircraft.asking_price
+        purchase_price = market_aircraft.asking_price * 1000000  # Convert millions to dollars
         upfront_cost = 0  # Amount needed immediately
         
         if financing_type == FinancingType.LEASE:
@@ -431,10 +431,11 @@ class AircraftMarketplace:
             purchase_price = 0  # No upfront cost for lease
             upfront_cost = 0  # Leases typically have no upfront cost
         elif financing_type == FinancingType.LOAN:
-            loan_amount = purchase_price - down_payment
+            down_payment_dollars = down_payment * 1000000  # Convert millions to dollars
+            loan_amount = purchase_price - down_payment_dollars
             interest_rate = 0.05 / 12  # 5% annual rate
             remaining_payments = 240  # 20 year loan
-            upfront_cost = down_payment  # Down payment required
+            upfront_cost = down_payment_dollars  # Down payment required
             if loan_amount > 0:
                 monthly_payment = loan_amount * (interest_rate * (1 + interest_rate)**remaining_payments) / ((1 + interest_rate)**remaining_payments - 1)
         elif financing_type == FinancingType.CASH:
@@ -442,7 +443,7 @@ class AircraftMarketplace:
         
         # Check if airline has sufficient cash
         if upfront_cost > current_cash:
-            return False, f"Insufficient funds. Need ${upfront_cost:.1f}M but only have ${current_cash:.1f}M available.", None
+            return False, f"Insufficient funds. Need ${upfront_cost/1000000:.1f}M but only have ${current_cash/1000000:.1f}M available.", None
         
         # Create owned aircraft
         owned_aircraft = OwnedAircraft(
@@ -524,7 +525,7 @@ class AircraftMarketplace:
         conn.commit()
         conn.close()
         
-        return True, f"Aircraft purchased successfully! New cash balance: ${new_cash_balance:.1f}M", owned_aircraft
+        return True, f"Aircraft purchased successfully! New cash balance: ${new_cash_balance/1000000:.1f}M", owned_aircraft
     
     def get_owned_aircraft(self) -> List[OwnedAircraft]:
         """Get all owned aircraft"""
@@ -611,14 +612,19 @@ class AircraftMarketplace:
                 return False, "Cannot sell aircraft - it has active route assignments. Remove from all routes first.", 0.0
             
             # Check if aircraft is currently flying (has active flights)
-            cursor.execute("""
-                SELECT COUNT(*) FROM flights 
-                WHERE aircraft_id = ? AND status IN ('departing', 'enroute', 'arriving')
-            """, (aircraft_id,))
-            active_flights = cursor.fetchone()[0]
-            
-            if active_flights > 0:
-                return False, "Cannot sell aircraft - it has active flights. Wait for flights to complete.", 0.0
+            # Only check if flights table exists
+            try:
+                cursor.execute("""
+                    SELECT COUNT(*) FROM flights 
+                    WHERE aircraft_id = ? AND status IN ('departing', 'enroute', 'arriving')
+                """, (aircraft_id,))
+                active_flights = cursor.fetchone()[0]
+                
+                if active_flights > 0:
+                    return False, "Cannot sell aircraft - it has active flights. Wait for flights to complete.", 0.0
+            except sqlite3.OperationalError:
+                # flights table doesn't exist, skip this check
+                print("ℹ️ Flights table doesn't exist, skipping active flights check")
             
             # Parse aircraft data
             spec_data = json.loads(aircraft_row[16])
@@ -644,7 +650,7 @@ class AircraftMarketplace:
             
             # Update cash balance
             current_cash = self.get_current_cash_balance()
-            new_cash = current_cash + net_proceeds
+            new_cash = current_cash + (net_proceeds * 1000000)  # Convert millions to dollars
             
             cursor.execute("""
                 INSERT INTO airline_finances (date, cash_balance, transaction_type, amount, description)

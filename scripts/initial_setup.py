@@ -91,7 +91,10 @@ def create_initial_database(db_path: str):
                 registration TEXT,
                 status TEXT DEFAULT 'active',
                 location TEXT,
-                last_updated TEXT
+                last_updated TEXT,
+                airlineCode INTEGER DEFAULT 1,
+                airframeIcao TEXT,
+                logLocation TEXT
             )
         ''')
         
@@ -190,11 +193,14 @@ def create_initial_database(db_path: str):
             CREATE TABLE IF NOT EXISTS airline_finances (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
-                cash_balance REAL DEFAULT 250000000,
+                cash_balance REAL DEFAULT 100000000,
                 revenue REAL DEFAULT 0,
                 expenses REAL DEFAULT 0,
                 profit_loss REAL DEFAULT 0,
-                notes TEXT
+                notes TEXT,
+                transaction_type TEXT,
+                amount REAL,
+                description TEXT
             )
         ''')
         
@@ -213,6 +219,42 @@ def create_initial_database(db_path: str):
             )
         ''')
         
+        # Route assignments table
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS route_assignments (
+                id TEXT PRIMARY KEY,
+                route_id TEXT NOT NULL,
+                aircraft_id TEXT NOT NULL,
+                frequency_weekly INTEGER NOT NULL,
+                departure_times TEXT NOT NULL,
+                fare_economy REAL NOT NULL,
+                fare_business REAL NOT NULL,
+                load_factor_target REAL NOT NULL,
+                start_date TEXT NOT NULL,
+                end_date TEXT,
+                active INTEGER NOT NULL,
+                FOREIGN KEY (route_id) REFERENCES routes (id)
+            )
+        ''')
+        
+        # Airports table (for route management)
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS airports (
+                icao TEXT PRIMARY KEY,
+                iata TEXT,
+                name TEXT NOT NULL,
+                city TEXT NOT NULL,
+                country TEXT NOT NULL,
+                latitude REAL NOT NULL,
+                longitude REAL NOT NULL,
+                elevation INTEGER NOT NULL,
+                runway_length INTEGER NOT NULL,
+                hub_size TEXT NOT NULL,
+                landing_fee_base REAL NOT NULL,
+                gate_cost_per_hour REAL NOT NULL
+            )
+        ''')
+        
         print("Creating database indexes...")
         
         # Indexes for performance
@@ -223,6 +265,8 @@ def create_initial_database(db_path: str):
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_transactions_aircraft ON aircraft_transactions(aircraft_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_transactions_date ON aircraft_transactions(transaction_date)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_routes_airports ON routes(departure_airport, arrival_airport)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_route_assignments_aircraft ON route_assignments(aircraft_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_route_assignments_route ON route_assignments(route_id)")
         
         print("Creating database views...")
         
@@ -267,7 +311,7 @@ def create_initial_database(db_path: str):
             VALUES (?, ?, ?, ?, ?, ?)
         ''', (
             datetime.now().isoformat(),
-            250000000,  # $250M starting cash - reasonable for airline tycoon
+            100000000,  # $100M starting cash - reasonable for airline tycoon
             0, 0, 0,
             "Initial airline setup"
         ))
@@ -347,6 +391,34 @@ def create_initial_market_data(db_path: str):
         print(f"⚠️  Could not create market data: {e}")
         print("   You can generate market data later from the application")
 
+def create_routes_and_airports(db_path: str):
+    """Populate routes and airports data"""
+    print("🌍 Creating routes and airports...")
+    
+    try:
+        import subprocess
+        import sys
+        
+        # Get the directory where this script is located
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        populate_script = os.path.join(script_dir, 'populate_routes_and_airports.py')
+        
+        if os.path.exists(populate_script):
+            # Execute the populate script
+            result = subprocess.run([sys.executable, populate_script], 
+                                  capture_output=True, text=True)
+            
+            if result.returncode == 0:
+                print("✅ Routes and airports populated successfully")
+            else:
+                print(f"⚠️ Routes population failed: {result.stderr}")
+        else:
+            print("⚠️ Routes population script not found")
+            
+    except Exception as e:
+        print(f"⚠️ Could not populate routes: {e}")
+        print("   You can populate routes later manually")
+
 def main():
     """Main setup function"""
     print("🚀 VirtualAirlineManagement Initial Setup")
@@ -375,6 +447,9 @@ def main():
         
         # Step 4: Create initial market data
         create_initial_market_data(db_path)
+        
+        # Step 5: Populate routes and airports
+        create_routes_and_airports(db_path)
         
         print("\n🎉 Setup completed successfully!")
         print("\n📋 Next Steps:")

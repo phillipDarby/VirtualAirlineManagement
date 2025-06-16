@@ -182,6 +182,8 @@ stkp_va
 __init__.py
 VirtualAirlineManagement.code-workspace
 
-# Game database files
+# Game database files - user data should not be tracked
+*.db
 userdata.db
+airline_game.db
 config.ini
