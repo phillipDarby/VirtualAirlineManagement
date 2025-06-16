@@ -3,13 +3,17 @@
 // Features: 3D buildings, terrain, starting position above Manhattan skyline
 
 function initTutorialFlightSimulator(viewer) {
-    console.log('🛩️ Initializing Manhattan Flight Simulator...');
+    console.log('🛩️ Initializing Manhattan Flight Simulator with Google Photorealistic 3D Tiles...');
 
-    // Configure viewer settings following Cesium Ellipsoid documentation
+    // Set Cesium Ion access token for Google Photorealistic 3D Tiles
+    Cesium.Ion.defaultAccessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiIxNmRkMTQ1Zi1hYzEyLTRjM2EtYjkwYi1hMWZhNDQwM2ZkODciLCJpZCI6OTAyNiwic2NvcGVzIjpbImFzciIsImdjIl0sImlhdCI6MTU1MzIzNjIyMX0.wTEQnUzRurGzzNiuaxaXl2QVPq1T5vY2LeCh_I4-RAc";
+
+    // Configure viewer settings and load Google 3D Tiles
     try {
-        // Sky and atmosphere should already be configured in main viewer
-        // WGS84 is the default ellipsoid, no need to change it
-        console.log('🌤️ Using default WGS84 ellipsoid for flight simulator');
+        // Load Google Photorealistic 3D Tiles
+        loadGoogle3DTiles(viewer);
+        
+        console.log('🌤️ Using Google Photorealistic 3D Tiles for realistic terrain');
         
         // Verify scene is ready
         if (!viewer.scene) {
@@ -17,6 +21,17 @@ function initTutorialFlightSimulator(viewer) {
         }
     } catch (error) {
         console.warn('⚠️ Scene configuration warning:', error);
+    }
+
+    // Load Google Photorealistic 3D Tiles
+    async function loadGoogle3DTiles(viewer) {
+        try {
+            const tileset = await Cesium.Cesium3DTileset.fromIonAssetId(2275207);
+            viewer.scene.primitives.add(tileset);
+            console.log('✅ Google Photorealistic 3D Tiles loaded successfully');
+        } catch (error) {
+            console.error('❌ Error loading Google 3D Tiles:', error);
+        }
     }
 
     const canvas = viewer.canvas;

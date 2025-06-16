@@ -3633,11 +3633,14 @@ class AircraftTracker {
                 throw new Error('Cesium library not loaded');
             }
             
+            // Set Cesium Ion access token for Google services
+            Cesium.Ion.defaultAccessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiIxNmRkMTQ1Zi1hYzEyLTRjM2EtYjkwYi1hMWZhNDQwM2ZkODciLCJpZCI6OTAyNiwic2NvcGVzIjpbImFzciIsImdjIl0sImlhdCI6MTU1MzIzNjIyMX0.wTEQnUzRurGzzNiuaxaXl2QVPq1T5vY2LeCh_I4-RAc";
+
             // Create Cesium viewer with basic configuration first
             this.cesiumViewer = new Cesium.Viewer('cesium-container', {
                 baseLayerPicker: false,
                 vrButton: false,
-                geocoder: false,
+                geocoder: Cesium.IonGeocodeProviderType.GOOGLE,
                 homeButton: false,
                 sceneModePicker: false,
                 navigationHelpButton: false,
@@ -3646,7 +3649,7 @@ class AircraftTracker {
                 fullscreenButton: false
             });
 
-            // Enable 3D terrain and buildings asynchronously
+            // Enable 3D terrain and NYC buildings asynchronously
             try {
                 // Add terrain provider using newer async method
                 const terrainProvider = await Cesium.createWorldTerrainAsync({
@@ -3654,14 +3657,42 @@ class AircraftTracker {
                     requestVertexNormals: true
                 });
                 this.cesiumViewer.terrainProvider = terrainProvider;
+                console.log('✅ 3D terrain enabled');
 
-                // Enable 3D buildings (Cesium OSM Buildings)
-                if (Cesium.createOsmBuildings) {
-                    this.cesiumViewer.scene.primitives.add(Cesium.createOsmBuildings());
+                // Load NYC Buildings tileset from Cesium Ion
+                try {
+                    const nycBuildingsTileset = await Cesium.Cesium3DTileset.fromIonAssetId(75343);
+                    this.cesiumViewer.scene.primitives.add(nycBuildingsTileset);
+                    
+                    // Optional: Add styling to the buildings
+                    const buildingStyle = new Cesium.Cesium3DTileStyle({
+                        meta: {
+                            description: "'Building ${BIN} has height ${Height} meters.'"
+                        },
+                        color: {
+                            conditions: [
+                                ["${Height} >= 300", "rgba(45, 0, 75, 0.5)"],
+                                ["${Height} >= 200", "rgba(102, 71, 151, 0.5)"],
+                                ["${Height} >= 100", "rgba(170, 162, 204, 0.5)"],
+                                ["${Height} >= 50", "rgba(224, 226, 238, 0.5)"],
+                                ["true", "rgba(252, 230, 200, 0.5)"]
+                            ]
+                        }
+                    });
+                    nycBuildingsTileset.style = buildingStyle;
+                    
+                    console.log('✅ NYC 3D Buildings tileset loaded successfully');
+                } catch (buildingsError) {
+                    console.warn('⚠️ Could not load NYC buildings tileset:', buildingsError);
+                    // Fall back to OSM Buildings if available
+                    if (Cesium.createOsmBuildings) {
+                        this.cesiumViewer.scene.primitives.add(Cesium.createOsmBuildings());
+                        console.log('✅ Fallback to OSM Buildings');
+                    }
                 }
-                console.log('✅ 3D terrain and buildings enabled for NYC');
+                
             } catch (terrainError) {
-                console.warn('⚠️ Could not load 3D terrain/buildings:', terrainError);
+                console.warn('⚠️ Could not load 3D terrain:', terrainError);
                 // Continue without 3D features - flight simulator will still work
             }
 
