@@ -1,8 +1,9 @@
-// Exact Cesium HeadingPitchRoll Tutorial Implementation
+// Enhanced Cesium Flight Simulator over Manhattan, NYC
 // Based on https://sandcastle.cesium.com/?src=HeadingPitchRoll.html
+// Features: 3D buildings, terrain, starting position above Manhattan skyline
 
 function initTutorialFlightSimulator(viewer) {
-    console.log('🛩️ Initializing Tutorial Flight Simulator...');
+    console.log('🛩️ Initializing Manhattan Flight Simulator...');
 
     // Configure viewer settings following Cesium Ellipsoid documentation
     try {
@@ -49,12 +50,18 @@ function initTutorialFlightSimulator(viewer) {
     const controller = scene.screenSpaceCameraController;
     let r = 0;
 
-    const hpRoll = new Cesium.HeadingPitchRoll();
+    // Start with aircraft facing southeast over Manhattan for best skyline view
+    const hpRoll = new Cesium.HeadingPitchRoll(
+        Cesium.Math.toRadians(135.0), // heading (southeast)
+        Cesium.Math.toRadians(0.0),   // pitch (level)
+        Cesium.Math.toRadians(0.0)    // roll (level)
+    );
     const hpRange = new Cesium.HeadingPitchRange();
     let speed = 10;
     const deltaRadians = Cesium.Math.toRadians(3.0);
 
-    let position = Cesium.Cartesian3.fromDegrees(-123.0744619, 44.0503706, 5000.0);
+    // Start above Manhattan, NYC with good view of skyline
+    let position = Cesium.Cartesian3.fromDegrees(-73.9851, 40.7589, 3000.0);
     let speedVector = new Cesium.Cartesian3();
     const fixedFrameTransform = Cesium.Transforms.localFrameToFixedFrameGenerator(
         "north",
@@ -92,15 +99,16 @@ function initTutorialFlightSimulator(viewer) {
                     loop: Cesium.ModelAnimationLoop.REPEAT,
                 });
 
-                // Zoom to model
+                // Set up camera for Manhattan flyover view
                 r = 2.0 * Math.max(planePrimitive.boundingSphere.radius, camera.frustum.near);
                 controller.minimumZoomDistance = r * 0.5;
                 const center = planePrimitive.boundingSphere.center;
-                const heading = Cesium.Math.toRadians(230.0);
-                const pitch = Cesium.Math.toRadians(-20.0);
+                // Face southeast for good Manhattan skyline view
+                const heading = Cesium.Math.toRadians(135.0);
+                const pitch = Cesium.Math.toRadians(-15.0);
                 hpRange.heading = heading;
                 hpRange.pitch = pitch;
-                hpRange.range = r * 50.0;
+                hpRange.range = r * 30.0; // Closer view for better building detail
                 camera.lookAt(center, hpRange);
             });
 

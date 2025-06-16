@@ -3633,7 +3633,7 @@ class AircraftTracker {
                 throw new Error('Cesium library not loaded');
             }
             
-            // Create Cesium viewer with minimal configuration to avoid rendering issues
+            // Create Cesium viewer with basic configuration first
             this.cesiumViewer = new Cesium.Viewer('cesium-container', {
                 baseLayerPicker: false,
                 vrButton: false,
@@ -3645,6 +3645,25 @@ class AircraftTracker {
                 timeline: false,
                 fullscreenButton: false
             });
+
+            // Enable 3D terrain and buildings asynchronously
+            try {
+                // Add terrain provider using newer async method
+                const terrainProvider = await Cesium.createWorldTerrainAsync({
+                    requestWaterMask: true,
+                    requestVertexNormals: true
+                });
+                this.cesiumViewer.terrainProvider = terrainProvider;
+
+                // Enable 3D buildings (Cesium OSM Buildings)
+                if (Cesium.createOsmBuildings) {
+                    this.cesiumViewer.scene.primitives.add(Cesium.createOsmBuildings());
+                }
+                console.log('✅ 3D terrain and buildings enabled for NYC');
+            } catch (terrainError) {
+                console.warn('⚠️ Could not load 3D terrain/buildings:', terrainError);
+                // Continue without 3D features - flight simulator will still work
+            }
 
             // Hide the loading indicator
             const loadingDiv = document.querySelector('.cesium-loading');
