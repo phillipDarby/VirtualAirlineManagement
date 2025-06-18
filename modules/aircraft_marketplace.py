@@ -588,6 +588,37 @@ class AircraftMarketplace:
         
         return balance_row[0] if balance_row else 0.0
     
+    def update_cash_balance(self, amount: float, description: str = "Financial update") -> float:
+        """Update airline's cash balance by adding/subtracting amount"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        # Get current cash balance
+        current_cash = self.get_current_cash_balance()
+        new_cash_balance = current_cash + amount
+        
+        # Determine if this is revenue or expense
+        revenue = max(0, amount)  # Positive amount = revenue
+        expenses = max(0, -amount)  # Negative amount = expense
+        
+        # Insert new financial record
+        cursor.execute('''
+            INSERT INTO airline_finances (date, cash_balance, revenue, expenses, profit_loss, notes)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', (
+            datetime.now().isoformat(),
+            new_cash_balance,
+            revenue,
+            expenses,
+            amount,  # Profit/loss is the net amount
+            description
+        ))
+        
+        conn.commit()
+        conn.close()
+        
+        return new_cash_balance
+    
     def sell_aircraft(self, aircraft_id: str) -> Tuple[bool, str, float]:
         """
         Sell an owned aircraft (only if parked)

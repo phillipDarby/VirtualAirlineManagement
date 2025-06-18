@@ -18,6 +18,7 @@ import os
 # Add path for imports
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+# Import route management for load factor calculations
 from modules.route_management import RouteEconomics
 from modules.aircraft_marketplace import AircraftMarketplace, AircraftCategory, FinancingType
 from modules.ai_competition import AICompetitionManager
@@ -332,6 +333,45 @@ def generate_active_flights(assignments, time_multiplier=1.0):
         
         flight_name = f"Flight {assignment['aircraft_id']}"
         
+        # Calculate passenger load factor for this flight
+        load_factor_data = None
+        passengers_on_flight = 0
+        load_factor_percent = 0
+        
+        try:
+            # Get aircraft capacity for load factor calculation
+            aircraft_capacity = 150  # Default capacity, will be replaced with actual data
+            
+            # Try to get actual aircraft capacity from database
+            try:
+                with sqlite3.connect(db_path) as conn:
+                    cursor = conn.execute("""
+                        SELECT capacity FROM aircraft_specs 
+                        WHERE id = (SELECT aircraft_spec_id FROM fleet WHERE id = ?)
+                    """, (assignment['aircraft_id'],))
+                    result = cursor.fetchone()
+                    if result:
+                        aircraft_capacity = result[0]
+            except:
+                pass  # Use default if can't get actual capacity
+            
+            # Get route revenue calculation which includes load factor
+            route_revenue_data = route_economics.calculate_route_revenue(
+                route_id=assignment['route_id'],
+                aircraft_capacity=aircraft_capacity,
+                frequency_weekly=assignment['frequency_weekly'],
+                fare_economy=assignment['fare_economy'],
+                fare_business=assignment.get('fare_business', 0)
+            )
+            if route_revenue_data:
+                load_factor_percent = round(route_revenue_data['expected_load_factor'] * 100, 1)
+                passengers_on_flight = round(route_revenue_data['passengers_per_flight'], 0)
+        except Exception as e:
+            # Fallback to random load factor if calculation fails
+            import random
+            load_factor_percent = round(random.uniform(50, 95), 1)
+            passengers_on_flight = round(load_factor_percent * 1.5)  # Estimate based on typical aircraft
+        
         active_flights.append({
             'id': f"{assignment['aircraft_id']}",
             'name': flight_name,
@@ -352,6 +392,8 @@ def generate_active_flights(assignments, time_multiplier=1.0):
             'is_return_flight': is_return_flight,
             'cycle_time_remaining': round_trip_duration_hours - current_cycle_time,
             'rest_time_remaining': 0,
+            'load_factor_percent': load_factor_percent,  # Passenger load factor percentage
+            'passengers_on_flight': int(passengers_on_flight),  # Number of passengers
             'debug_info': {
                 'current_cycle_time': current_cycle_time,
                 'flight_time_hours': flight_time_hours,
@@ -1057,8 +1099,12 @@ def handle_disconnect():
     """Handle client disconnection"""
     print('Client disconnected')
 
+
 def broadcast_aircraft_updates():
     """Background thread to broadcast aircraft position updates"""
+    last_financial_update = time.time()
+    financial_update_interval = 30.0  # Update finances every 30 seconds (game time)
+    
     while True:
         try:
             assignments = load_assignments()
@@ -1070,6 +1116,74 @@ def broadcast_aircraft_updates():
                 'timestamp': datetime.now().isoformat(),
                 'time_speed': time_speed
             })
+            
+            # Periodic financial updates (less frequent than aircraft updates)
+            current_time = time.time()
+            if current_time - last_financial_update >= (financial_update_interval / max(time_speed, 1)):
+                try:
+                    # Process financial updates inline
+                    total_monthly_revenue = 0
+                    total_monthly_costs = 0
+                    
+                    print(f"💰 Processing financial update for {len(assignments)} assignments at {time_speed}x speed")
+                    
+                    for assignment in assignments:
+                        try:
+                            # Get aircraft capacity for calculations
+                            aircraft_capacity = 150  # Default
+                            try:
+                                with sqlite3.connect(db_path) as conn:
+                                    cursor = conn.execute("""
+                                        SELECT capacity FROM aircraft_specs 
+                                        WHERE id = (SELECT aircraft_spec_id FROM fleet WHERE id = ?)
+                                    """, (assignment['aircraft_id'],))
+                                    result = cursor.fetchone()
+                                    if result:
+                                        aircraft_capacity = result[0]
+                            except:
+                                pass
+                            
+                            # Calculate route profitability
+                            route_profit = route_economics.calculate_route_profitability(
+                                route_id=assignment['route_id'],
+                                aircraft_spec={'passenger_capacity': aircraft_capacity, 'cruise_speed': 470, 'fuel_burn_per_hour': 800, 'crew_required': 2},
+                                frequency_weekly=assignment['frequency_weekly'],
+                                fare_economy=assignment['fare_economy'],
+                                fare_business=assignment.get('fare_business', 0)
+                            )
+                            
+                            if route_profit:
+                                total_monthly_revenue += route_profit.get('monthly_revenue', 0)
+                                total_monthly_costs += route_profit.get('monthly_costs', 0)
+                                
+                        except Exception as ae:
+                            print(f"Error calculating profits for assignment {assignment['aircraft_id']}: {ae}")
+                    
+                    # Calculate time-adjusted amounts based on update frequency and speed
+                    # 30 second updates at 1x speed = 1/120th of a month (30 days = 2592000 seconds)
+                    time_fraction = (30.0 / 2592000.0) * time_speed  # Fraction of a month this update represents
+                    
+                    revenue_increment = total_monthly_revenue * time_fraction
+                    cost_increment = total_monthly_costs * time_fraction
+                    net_change = revenue_increment - cost_increment
+                    
+                    if abs(net_change) > 0.01:  # Only update if change is significant (> $0.01)
+                        # Update cash balance in database
+                        aircraft_marketplace.update_cash_balance(net_change, f"Route operations: +${revenue_increment:.2f} revenue, -${cost_increment:.2f} costs")
+                        
+                        print(f"💰 Financial Update: +${revenue_increment:.2f} revenue, -${cost_increment:.2f} costs, net: ${net_change:+.2f}")
+                        
+                        # Broadcast financial update to clients
+                        socketio.emit('financial_update', {
+                            'revenue_increment': revenue_increment,
+                            'cost_increment': cost_increment,
+                            'net_change': net_change,
+                            'timestamp': datetime.now().isoformat()
+                        })
+                    
+                    last_financial_update = current_time
+                except Exception as fe:
+                    print(f"Error in financial update: {fe}")
             
             # Balanced update frequency - fast but not overwhelming
             if time_speed <= 10:
@@ -1142,6 +1256,170 @@ def api_route_competition(origin, destination):
             'success': False,
             'message': f'Failed to get route competition: {str(e)}'
         })
+
+@app.route('/api/ai_routes', methods=['GET'])
+def api_ai_routes():
+    """Get all AI airline routes for map visualization"""
+    try:
+        # Initialize AI airlines if they don't exist
+        print("🔍 Checking for AI airlines...")
+        if not ai_competition.ai_airlines:
+            print("🚀 No AI airlines found, initializing...")
+            ai_competition.initialize_ai_airlines(8)
+            print("✅ AI airlines initialized")
+        
+        # Simulate AI decisions to create routes if none exist
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.execute("SELECT COUNT(*) FROM ai_routes")
+            route_count = cursor.fetchone()[0]
+            print(f"🔍 Found {route_count} existing AI routes")
+            
+            if route_count == 0:
+                print("🚀 No AI routes found, simulating AI decisions to create routes...")
+                ai_competition.simulate_ai_decisions()
+                print("✅ AI decisions simulated")
+        
+        # Get all AI routes with airline information
+        with sqlite3.connect(db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.execute("""
+                SELECT 
+                    ar.id as route_id,
+                    ar.origin,
+                    ar.destination,
+                    ar.frequency_weekly,
+                    ar.fare_economy,
+                    ar.aircraft_type,
+                    ar.load_factor,
+                    aa.name as airline_name,
+                    aa.iata_code,
+                    aa.strategy,
+                    aa.hub_airport
+                FROM ai_routes ar
+                JOIN ai_airlines aa ON ar.airline_id = aa.id
+                ORDER BY aa.name, ar.origin, ar.destination
+            """)
+            
+            routes = []
+            all_rows = cursor.fetchall()
+            print(f"🔍 Found {len(all_rows)} total AI route records in database")
+            
+            for i, row in enumerate(all_rows):
+                route_data = dict(row)
+                print(f"🔍 Processing route {i+1}: {route_data['origin']} → {route_data['destination']} ({route_data['airline_name']})")
+                
+                # Get airport coordinates
+                origin_airport = AIRPORTS.get(route_data['origin'])
+                dest_airport = AIRPORTS.get(route_data['destination'])
+                
+                if not origin_airport:
+                    print(f"⚠️ Origin airport {route_data['origin']} not found in AIRPORTS")
+                    continue
+                    
+                if not dest_airport:
+                    print(f"⚠️ Destination airport {route_data['destination']} not found in AIRPORTS")
+                    continue
+                
+                route_obj = {
+                    'route_id': route_data['route_id'],
+                    'airline_name': route_data['airline_name'],
+                    'iata_code': route_data['iata_code'],
+                    'strategy': route_data['strategy'],
+                    'hub_airport': route_data['hub_airport'],
+                    'origin': route_data['origin'],
+                    'destination': route_data['destination'],
+                    'origin_coords': [origin_airport['lat'], origin_airport['lon']],
+                    'dest_coords': [dest_airport['lat'], dest_airport['lon']],
+                    'frequency_weekly': route_data['frequency_weekly'],
+                    'fare_economy': route_data['fare_economy'],
+                    'aircraft_type': route_data['aircraft_type'],
+                    'load_factor': round((route_data['load_factor'] or 0.75) * 100, 1),
+                    'route_name': f"{route_data['origin']} → {route_data['destination']}"
+                }
+                routes.append(route_obj)
+                print(f"✅ Added route: {route_obj['route_name']}")
+        
+        print(f"📊 Final result: {len(routes)} valid routes to return")
+        
+        return jsonify({
+            'success': True,
+            'routes': routes,
+            'total_routes': len(routes)
+        })
+        
+    except Exception as e:
+        print(f"❌ AI Routes API error: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'message': f'Failed to get AI routes: {str(e)}',
+            'routes': []
+        })
+
+@app.route('/api/init_ai_competition', methods=['POST'])
+def api_init_ai_competition():
+    """Manually initialize AI competition system"""
+    try:
+        print("🚀 Manually initializing AI competition...")
+        
+        # Initialize AI airlines
+        ai_competition.initialize_ai_airlines(8)
+        print("✅ AI airlines initialized")
+        
+        # Simulate decisions to create routes
+        ai_competition.simulate_ai_decisions()
+        print("✅ AI decisions simulated")
+        
+        # Check results
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.execute("SELECT COUNT(*) FROM ai_airlines")
+            airline_count = cursor.fetchone()[0]
+            
+            cursor = conn.execute("SELECT COUNT(*) FROM ai_routes")
+            route_count = cursor.fetchone()[0]
+        
+        return jsonify({
+            'success': True,
+            'message': f'AI competition initialized: {airline_count} airlines, {route_count} routes',
+            'airline_count': airline_count,
+            'route_count': route_count
+        })
+        
+    except Exception as e:
+        print(f"❌ Error initializing AI competition: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'message': f'Failed to initialize AI competition: {str(e)}'
+        })
+
+@app.route('/api/debug_airports', methods=['GET'])
+def api_debug_airports():
+    """Debug endpoint to check available airports"""
+    try:
+        airport_codes = list(AIRPORTS.keys())
+        return jsonify({
+            'success': True,
+            'total_airports': len(airport_codes),
+            'airport_codes': sorted(airport_codes),
+            'sample_airports': {code: AIRPORTS[code] for code in sorted(airport_codes)[:5]}
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': str(e)
+        })
+
+@app.route('/api/test_simple', methods=['GET'])
+def api_test_simple():
+    """Simple test endpoint"""
+    return jsonify({
+        'success': True,
+        'message': 'API is working',
+        'timestamp': datetime.now().isoformat()
+    })
 
 @app.route('/api/reset_game', methods=['POST'])
 def reset_game():

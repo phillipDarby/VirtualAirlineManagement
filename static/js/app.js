@@ -21,11 +21,15 @@ class AircraftTracker {
         this.flightTrackingInterval = null;
         this.routeLinesVisible = false;
         this.routeLines = new Map();
+        this.aiRouteLinesVisible = false;
+        this.aiRouteLines = new Map();
+        this.aiRoutes = [];
         this.isAssigningRoute = false;
         this.currentlyFollowing = null; // Track which aircraft camera is following
         this.freeCameraMode = false; // Free camera mode toggle
         this.selectedFlight = null; // Track selected flight for camera control - null = free camera, selected = locked camera
         this.maptilerApiKey = 'icLNtmi1FuvbINsiGgdt'; // Demo API key for testing
+        this.currentTileLayer = null; // Track current tile layer for style switching
         
         // Cesium Flight Simulator
         this.cesiumViewer = null;
@@ -149,23 +153,29 @@ class AircraftTracker {
                     renderer: L.canvas() // Use canvas renderer for Mac compatibility
                 });
 
-                // Add dark tile layer with fallback
-                const tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-                    subdomains: 'abcd',
-                    maxZoom: 20
-                });
+                // Add MapTiler tile layer with fallback
+                console.log('🗺️ Initializing MapTiler tiles...');
+                this.currentTileLayer = this.createMapTilerLayer('streets-v2');
                 
-                tileLayer.on('tileerror', () => {
-                    // Fallback to OpenStreetMap if CartoDB fails
-                    console.warn('CartoDB tiles failed, switching to OSM fallback');
-                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                this.currentTileLayer.on('tileerror', (e) => {
+                    // Fallback to dark CartoDB if MapTiler fails
+                    console.warn('MapTiler tiles failed, switching to CartoDB fallback');
+                    if (this.currentTileLayer) {
+                        this.map.removeLayer(this.currentTileLayer);
+                    }
+                    this.currentTileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                        subdomains: 'abcd',
                         maxZoom: 20
-                    }).addTo(this.map);
+                    });
+                    this.currentTileLayer.addTo(this.map);
                 });
                 
-                tileLayer.addTo(this.map);
+                this.currentTileLayer.on('tileload', () => {
+                    console.log('🗺️ MapTiler tiles loaded successfully');
+                });
+                
+                this.currentTileLayer.addTo(this.map);
 
                 // Force map to invalidate size after initialization (Mac fix)
                 setTimeout(() => {
@@ -181,6 +191,113 @@ class AircraftTracker {
             }, 100); // Small delay to ensure container is ready
         } catch (error) {
             console.error('❌ Map initialization failed:', error);
+        }
+    }
+
+    createMapTilerLayer(style) {
+        console.log(`🗺️ Creating layer with style: ${style}`);
+        
+        // Handle special cases
+        if (style === 'dark') {
+            // Use CartoDB dark style
+            console.log(`🌙 Using CartoDB dark style`);
+            return L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                subdomains: 'abcd',
+                maxZoom: 20
+            });
+        }
+        
+        if (style === 'openstreetmap') {
+            // Use regular OpenStreetMap
+            console.log(`🗺️ Using OpenStreetMap style`);
+            return L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                maxZoom: 19
+            });
+        }
+        
+        // Use MapTiler for other styles
+        console.log(`🗺️ Using MapTiler style: ${style}`);
+        return L.tileLayer(`https://api.maptiler.com/maps/${style}/{z}/{x}/{y}.png?key=${this.maptilerApiKey}`, {
+            tileSize: 512,
+            zoomOffset: -1,
+            minZoom: 1,
+            maxZoom: 18,
+            attribution: '<a href="https://www.maptiler.com/copyright/" target="_blank">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>',
+            crossOrigin: true
+        });
+    }
+
+    changeMapStyle(styleName) {
+        if (!this.map || !this.currentTileLayer) {
+            console.warn('⚠️ Map not initialized, cannot change style');
+            return;
+        }
+
+        console.log(`🎨 Changing map style from current to: ${styleName}`);
+        
+        // Show loading feedback
+        const notification = this.showMapStyleChangeNotification(styleName);
+        
+        // Remove current tile layer
+        this.map.removeLayer(this.currentTileLayer);
+        
+        // Create new tile layer with selected style
+        this.currentTileLayer = this.createMapTilerLayer(styleName);
+        
+        // Add error handling for new layer
+        this.currentTileLayer.on('tileerror', (e) => {
+            console.warn(`Style ${styleName} failed, switching to OpenStreetMap fallback`);
+            this.map.removeLayer(this.currentTileLayer);
+            this.currentTileLayer = this.createMapTilerLayer('openstreetmap');
+            this.currentTileLayer.addTo(this.map);
+            this.updateNotification(notification, `❌ ${styleName} failed, using OpenStreetMap`);
+        });
+        
+        this.currentTileLayer.on('tileload', () => {
+            console.log(`🗺️ ${styleName} style loaded successfully`);
+            this.updateNotification(notification, `✅ ${styleName} style loaded`);
+        });
+        
+        // Add new layer to map
+        this.currentTileLayer.addTo(this.map);
+    }
+
+    showMapStyleChangeNotification(styleName) {
+        const notification = document.createElement('div');
+        notification.className = 'map-style-notification';
+        notification.innerHTML = `
+            <i class="fas fa-map"></i>
+            Loading ${styleName} style...
+        `;
+        notification.style.cssText = `
+            position: fixed;
+            top: 80px;
+            right: 20px;
+            background: rgba(45, 45, 45, 0.95);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 5px;
+            z-index: 2000;
+            font-size: 14px;
+            border-left: 4px solid #4CAF50;
+        `;
+        
+        document.body.appendChild(notification);
+        return notification;
+    }
+
+    updateNotification(notification, message) {
+        if (notification && notification.parentNode) {
+            notification.innerHTML = `<i class="fas fa-map"></i> ${message}`;
+            
+            // Remove after 3 seconds
+            setTimeout(() => {
+                if (notification.parentNode) {
+                    notification.parentNode.removeChild(notification);
+                }
+            }, 3000);
         }
     }
 
@@ -218,6 +335,12 @@ class AircraftTracker {
                 alert('Game has been reset successfully! The page will now reload.');
                 window.location.reload();
             }
+        });
+
+        this.socket.on('financial_update', (data) => {
+            console.log('💰 Financial update received via WebSocket', data);
+            // Refresh the economics display to show updated cash balance
+            this.refreshEconomicsDisplay();
         });
 
         console.log('🚀 WebSocket initialized');
@@ -295,12 +418,40 @@ class AircraftTracker {
             this.toggleRouteLines();
         });
 
+        // AI routes toggle
+        const aiRoutesButton = document.getElementById('toggle-ai-routes');
+        if (aiRoutesButton) {
+            console.log('✅ AI routes button found, adding event listener');
+            aiRoutesButton.addEventListener('click', () => {
+                console.log('🔥 AI routes button clicked!');
+                this.toggleAIRouteLines();
+            });
+        } else {
+            console.error('❌ AI routes button not found in DOM!');
+        }
+
         // Weather toggle
         document.getElementById('toggle-weather').addEventListener('click', () => {
             this.toggleWeather();
         });
 
+        // Map style selector
+        document.getElementById('map-style').addEventListener('change', (e) => {
+            this.changeMapStyle(e.target.value);
+        });
+
         console.log('🎮 UI initialized');
+        
+        // Debug: Test if AI routes button exists after UI init
+        setTimeout(() => {
+            const testButton = document.getElementById('toggle-ai-routes');
+            if (testButton) {
+                console.log('✅ AI routes button found after UI init');
+                console.log('Button element:', testButton);
+            } else {
+                console.error('❌ AI routes button still not found after UI init!');
+            }
+        }, 1000);
     }
 
     async loadInitialData() {
@@ -460,6 +611,11 @@ class AircraftTracker {
 
         // Update route performance
         this.updateRoutePerformance(economics.route_performance);
+    }
+
+    refreshEconomicsDisplay() {
+        console.log('🔄 Refreshing economics display after financial update...');
+        this.loadEconomics();
     }
 
     updateCostBreakdown(costBreakdown, totalCosts) {
@@ -878,6 +1034,8 @@ class AircraftTracker {
                 Speed: ${flight.ground_speed} knots<br>
                 Altitude: ${flight.altitude} ft<br>
                 Heading: ${compassHeading.toFixed(0)}°<br>
+                <b>👥 Passengers: ${flight.passengers_on_flight || 'N/A'}</b><br>
+                <b>📊 Load Factor: ${flight.load_factor_percent || 'N/A'}%</b><br>
                 ${weatherImpact.message ? `<br><span style="color: ${weatherImpact.color};">⚠️ ${weatherImpact.message}</span>` : ''}
             `);
 
@@ -2614,6 +2772,208 @@ class AircraftTracker {
         }
     }
 
+    async toggleAIRouteLines() {
+        console.log('🤖 AI routes toggle clicked!');
+        this.aiRouteLinesVisible = !this.aiRouteLinesVisible;
+        const button = document.getElementById('toggle-ai-routes');
+        
+        if (this.aiRouteLinesVisible) {
+            button.classList.add('active');
+            console.log('🤖 AI route lines enabled - loading routes...');
+            
+            // Load AI routes if not already loaded
+            if (this.aiRoutes.length === 0) {
+                console.log('🔄 Loading AI routes for first time...');
+                await this.loadAIRoutes();
+            } else {
+                console.log(`🔄 Using cached AI routes (${this.aiRoutes.length} routes)`);
+            }
+            
+            console.log(`📍 Adding ${this.aiRoutes.length} AI route lines to map...`);
+            // Add route lines for all AI routes
+            this.aiRoutes.forEach((route, index) => {
+                console.log(`📍 Adding route ${index + 1}: ${route.route_name} (${route.airline_name})`);
+                this.addAIRouteLineForRoute(route);
+            });
+            
+            console.log(`✅ Added ${this.aiRouteLines.size} AI route lines to map`);
+            
+        } else {
+            button.classList.remove('active');
+            console.log('🤖 AI route lines disabled');
+            
+            // Remove all AI route lines
+            console.log(`🗑️ Removing ${this.aiRouteLines.size} AI route lines...`);
+            this.aiRouteLines.forEach(line => {
+                this.map.removeLayer(line);
+            });
+            this.aiRouteLines.clear();
+            console.log('✅ All AI route lines removed');
+        }
+    }
+
+    async loadAIRoutes() {
+        try {
+            console.log('📡 Fetching AI routes from /api/ai_routes...');
+            const response = await fetch('/api/ai_routes');
+            console.log('📡 Response status:', response.status, response.statusText);
+            
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            
+            const data = await response.json();
+            console.log('📡 Raw API response:', data);
+            
+            if (data.success) {
+                this.aiRoutes = data.routes || [];
+                console.log(`✅ Successfully loaded ${this.aiRoutes.length} AI routes`);
+                
+                if (this.aiRoutes.length > 0) {
+                    console.log('📊 Sample AI route:', this.aiRoutes[0]);
+                    console.log('📊 All AI airlines found:', [...new Set(this.aiRoutes.map(r => r.airline_name))]);
+                } else {
+                    console.warn('⚠️ No AI routes found in database');
+                }
+            } else {
+                console.error('❌ API returned success: false. Message:', data.message);
+                this.aiRoutes = [];
+            }
+        } catch (error) {
+            console.error('❌ Error loading AI routes:', error);
+            console.error('❌ Error details:', error.stack);
+            this.aiRoutes = [];
+        }
+    }
+
+    addAIRouteLineForRoute(route) {
+        const routeId = `ai_${route.route_id}`;
+        
+        console.log(`🔍 Adding AI route: ${routeId}`, route);
+        
+        // Don't add if already exists
+        if (this.aiRouteLines.has(routeId)) {
+            console.log(`⚠️ Route ${routeId} already exists, skipping`);
+            return;
+        }
+        
+        // Validate coordinates
+        if (!route.origin_coords || !route.dest_coords) {
+            console.error(`❌ Missing coordinates for route ${routeId}:`, route);
+            return;
+        }
+        
+        if (!this.map) {
+            console.error(`❌ Map not initialized for route ${routeId}`);
+            return;
+        }
+        
+        // Get strategy-based color
+        const strategyColors = {
+            'aggressive': '#FF4444',    // Red for aggressive
+            'premium': '#9C27B0',       // Purple for premium  
+            'budget': '#FF9800',        // Orange for budget
+            'balanced': '#2196F3'       // Blue for balanced
+        };
+        
+        const lineColor = strategyColors[route.strategy] || '#666666';
+        console.log(`🎨 Using color ${lineColor} for strategy ${route.strategy}`);
+        
+        // Create curved route line using the proper function that returns coordinates
+        console.log(`🔄 About to call createAICurvedRoute with:`, route.origin_coords, route.dest_coords);
+        const latlngs = this.createAICurvedRoute(route.origin_coords, route.dest_coords);
+        console.log(`📍 createAICurvedRoute returned:`, latlngs);
+        if (latlngs && latlngs.length > 0) {
+            console.log(`📍 Created ${latlngs.length} curve points:`, latlngs[0], '→', latlngs[latlngs.length-1]);
+        } else {
+            console.error(`❌ createAICurvedRoute returned invalid data:`, latlngs);
+        }
+        
+        const routeLine = L.polyline(latlngs, {
+            color: lineColor,
+            weight: 2,
+            opacity: 0.7,
+            dashArray: '5, 10'  // Dashed line to distinguish from player routes
+        }).addTo(this.map);
+        
+        console.log(`✅ AI route line added to map:`, routeLine);
+        
+        // Add popup with route information
+        const popupContent = `
+            <div class="ai-route-popup">
+                <h4>${route.airline_name} (${route.iata_code})</h4>
+                <div><strong>Route:</strong> ${route.route_name}</div>
+                <div><strong>Strategy:</strong> ${route.strategy}</div>
+                <div><strong>Frequency:</strong> ${route.frequency_weekly}/week</div>
+                <div><strong>Fare:</strong> $${route.fare_economy}</div>
+                <div><strong>Aircraft:</strong> ${route.aircraft_type}</div>
+                <div><strong>Load Factor:</strong> ${route.load_factor}%</div>
+            </div>
+        `;
+        
+        routeLine.bindPopup(popupContent);
+        
+        // Store the route line
+        this.aiRouteLines.set(routeId, routeLine);
+    }
+
+    createAICurvedRoute(originCoords, destCoords) {
+        console.log(`🔍 Creating AI curve from:`, originCoords, 'to:', destCoords);
+        
+        // Validate input coordinates
+        if (!originCoords || !destCoords || originCoords.length !== 2 || destCoords.length !== 2) {
+            console.error(`❌ Invalid coordinates for AI curve:`, originCoords, destCoords);
+            return [[0, 0], [0, 0]]; // Return fallback coordinates
+        }
+        
+        // Create a curved path between two points for visual appeal
+        const [lat1, lon1] = originCoords;
+        const [lat2, lon2] = destCoords;
+        
+        console.log(`🔍 AI Curve coordinates: (${lat1}, ${lon1}) → (${lat2}, ${lon2})`);
+        
+        // For very short distances, just return a straight line
+        const distance = Math.sqrt(Math.pow(lat2 - lat1, 2) + Math.pow(lon2 - lon1, 2));
+        if (distance < 1) {
+            console.log(`📏 Short distance (${distance}), using straight line`);
+            return [[lat1, lon1], [lat2, lon2]];
+        }
+        
+        // Calculate midpoint
+        const midLat = (lat1 + lat2) / 2;
+        const midLon = (lon1 + lon2) / 2;
+        
+        // Calculate curve offset based on distance
+        const curveOffset = Math.min(distance * 0.2, 10); // Max 10 degree offset
+        
+        // Create curve perpendicular to the line
+        const deltaLat = lat2 - lat1;
+        const deltaLon = lon2 - lon1;
+        const perpLat = -deltaLon * (curveOffset / distance);
+        const perpLon = deltaLat * (curveOffset / distance);
+        
+        // Control point for the curve
+        const controlLat = midLat + perpLat;
+        const controlLon = midLon + perpLon;
+        
+        // Generate points along the curve
+        const points = [];
+        const numPoints = 20;
+        
+        for (let i = 0; i <= numPoints; i++) {
+            const t = i / numPoints;
+            
+            // Quadratic Bezier curve formula
+            const lat = (1 - t) * (1 - t) * lat1 + 2 * (1 - t) * t * controlLat + t * t * lat2;
+            const lon = (1 - t) * (1 - t) * lon1 + 2 * (1 - t) * t * controlLon + t * t * lon2;
+            
+            points.push([lat, lon]);
+        }
+        
+        console.log(`✅ Created AI curve with ${points.length} points:`, points[0], '→', points[points.length-1]);
+        return points;
+    }
+
     async showAvailableRoutes() {
         try {
             // Load routes if not already loaded
@@ -3833,11 +4193,151 @@ class AircraftTracker {
                     <span class="stat-value">${data.market_activity || 0} recent moves</span>
                 </div>
             </div>
+            <div class="competition-impact-section">
+                <h6><i class="fas fa-exclamation-triangle"></i> Competitive Impact on Your Routes</h6>
+                <div id="route-competition-impact">
+                    <div class="loading-indicator">
+                        <i class="fas fa-spinner fa-spin"></i> Analyzing route competition...
+                    </div>
+                </div>
+            </div>
         `;
         
         competitionList.appendChild(summaryDiv);
         
         console.log(`✅ Loaded ${data.ai_airlines.length} competitor airlines`);
+        
+        // Load route-specific competition impact
+        this.loadRouteCompetitionImpact();
+    }
+    
+    async loadRouteCompetitionImpact() {
+        try {
+            // Get current route assignments
+            const response = await fetch('/api/assignments');
+            const assignments = await response.json();
+            
+            if (!assignments || assignments.length === 0) {
+                document.getElementById('route-competition-impact').innerHTML = 
+                    '<div class="no-data">No active routes to analyze</div>';
+                return;
+            }
+            
+            console.log(`🔍 Found ${assignments.length} route assignments to analyze:`, assignments);
+            const competitionResults = [];
+            
+            // Analyze competition for each active route
+            for (const assignment of assignments) {
+                try {
+                    console.log(`🔍 Analyzing competition for route: ${assignment.departure_airport} → ${assignment.arrival_airport}`);
+                    const compResponse = await fetch(`/api/route_competition/${assignment.departure_airport}/${assignment.arrival_airport}`);
+                    const compData = await compResponse.json();
+                    
+                    console.log(`📊 Competition data for ${assignment.departure_airport}-${assignment.arrival_airport}:`, compData);
+                    
+                    if (compData.success) {
+                        competitionResults.push({
+                            route: `${assignment.departure_airport} → ${assignment.arrival_airport}`,
+                            ...compData,
+                            assignment: assignment
+                        });
+                        console.log(`✅ Added competition result for ${assignment.departure_airport}-${assignment.arrival_airport}`);
+                    } else {
+                        console.warn(`❌ Competition API failed for ${assignment.departure_airport}-${assignment.arrival_airport}:`, compData.message);
+                    }
+                } catch (e) {
+                    console.error(`Error loading competition for route ${assignment.departure_airport}-${assignment.arrival_airport}:`, e);
+                }
+            }
+            
+            // Display competition impact results
+            console.log(`📈 Final competition results to display (${competitionResults.length} routes):`, competitionResults);
+            this.displayRouteCompetitionImpact(competitionResults);
+            
+        } catch (error) {
+            console.error('Error loading route competition impact:', error);
+            document.getElementById('route-competition-impact').innerHTML = 
+                '<div class="error-message">Failed to load route competition data</div>';
+        }
+    }
+    
+    displayRouteCompetitionImpact(competitionResults) {
+        const container = document.getElementById('route-competition-impact');
+        
+        console.log(`🖥️ Displaying ${competitionResults.length} competition results:`, competitionResults);
+        
+        if (competitionResults.length === 0) {
+            container.innerHTML = '<div class="no-data">No competition data available</div>';
+            return;
+        }
+        
+        const impactHtml = competitionResults.map(result => {
+            const competitionLevel = result.competition_level || 0;  // This is a number 0-10
+            const competitorCount = result.competitors ? result.competitors.length : 0;
+            const avgFare = result.avg_fare || 0;  // Fixed: was 'average_fare', should be 'avg_fare'
+            const yourFare = result.assignment.fare_economy || 0;
+            
+            // Determine competition intensity color based on competition_level (0-10) and competitor count
+            let intensityColor = '#4CAF50'; // Green for low competition
+            let intensityText = 'Low';
+            if (competitionLevel >= 6 || competitorCount >= 3) {
+                intensityColor = '#F44336'; // Red for high competition
+                intensityText = 'High';
+            } else if (competitionLevel >= 3 || competitorCount >= 2) {
+                intensityColor = '#FF9800'; // Orange for medium competition
+                intensityText = 'Medium';
+            }
+            
+            // Price comparison
+            let priceAdvantage = 'Equal';
+            let priceColor = '#666';
+            if (yourFare > 0 && avgFare > 0) {
+                if (yourFare < avgFare * 0.9) {
+                    priceAdvantage = 'Competitive';
+                    priceColor = '#4CAF50';
+                } else if (yourFare > avgFare * 1.1) {
+                    priceAdvantage = 'Premium';
+                    priceColor = '#FF9800';
+                }
+            }
+            
+            return `
+                <div class="route-competition-item">
+                    <div class="route-header">
+                        <div class="route-name">${result.route}</div>
+                        <div class="competition-intensity" style="color: ${intensityColor};">
+                            <i class="fas fa-circle"></i> ${intensityText} Competition
+                        </div>
+                    </div>
+                    <div class="competition-details">
+                        <div class="competition-stat">
+                            <span class="stat-label">Competitors:</span>
+                            <span class="stat-value">${competitorCount}</span>
+                        </div>
+                        <div class="competition-stat">
+                            <span class="stat-label">Your Fare:</span>
+                            <span class="stat-value">$${yourFare}</span>
+                        </div>
+                        <div class="competition-stat">
+                            <span class="stat-label">Market Avg:</span>
+                            <span class="stat-value">$${avgFare.toFixed(0)}</span>
+                        </div>
+                        <div class="competition-stat">
+                            <span class="stat-label">Position:</span>
+                            <span class="stat-value" style="color: ${priceColor};">${priceAdvantage}</span>
+                        </div>
+                    </div>
+                    ${result.competitors && result.competitors.length > 0 ? `
+                        <div class="competitors-list">
+                            <div class="competitors-label">Competing Airlines:</div>
+                            <div class="competitors">${result.competitors.map(comp => `<span class="competitor-tag" title="Strategy: ${comp.strategy || 'Unknown'}">${comp.name || comp}</span>`).join('')}</div>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }).join('');
+        
+        container.innerHTML = impactHtml;
     }
     
     // Aircraft Selling Functions

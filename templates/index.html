@@ -58,8 +58,14 @@
             </div>
             
             <div class="control-group">
-                <button id="toggle-routes" class="btn btn-secondary" title="Toggle Routes">
+                <button id="toggle-routes" class="btn btn-secondary" title="Toggle Your Routes">
                     <i class="fas fa-route"></i>
+                </button>
+            </div>
+            
+            <div class="control-group">
+                <button id="toggle-ai-routes" class="btn btn-secondary" title="Toggle AI Competitor Routes">
+                    <i class="fas fa-plane-departure"></i>
                 </button>
             </div>
             
@@ -67,6 +73,20 @@
                 <button id="toggle-weather" class="btn btn-secondary active" title="Toggle Weather">
                     <i class="fas fa-cloud"></i>
                 </button>
+            </div>
+            
+            <div class="control-group">
+                <label for="map-style"><i class="fas fa-map"></i></label>
+                <select id="map-style" title="Map Style">
+                    <option value="streets-v2">Streets</option>
+                    <option value="satellite">Satellite</option>
+                    <option value="basic-v2">Basic</option>
+                    <option value="bright-v2">Bright</option>
+                    <option value="outdoor-v2">Outdoor</option>
+                    <option value="winter-v2">Winter</option>
+                    <option value="openstreetmap">OpenStreetMap</option>
+                    <option value="dark">Dark (Custom)</option>
+                </select>
             </div>
             
             <div class="control-group">
@@ -84,6 +104,12 @@
             <div class="control-group">
                 <button id="start-flight-simulator" class="btn btn-secondary" title="Flight Simulator">
                     <i class="fas fa-fighter-jet"></i>
+                </button>
+            </div>
+            
+            <div class="control-group">
+                <button id="test-ai-routes" class="btn btn-info" title="Test AI Routes (Debug)" onclick="fetch('/api/ai_routes').then(r=>r.json()).then(d=>console.log('AI Routes Test:',d))">
+                    <i class="fas fa-bug"></i>
                 </button>
             </div>
             
@@ -464,6 +490,21 @@
                 </div>
                 <div class="legend-item">
                     <i class="fas fa-wind" style="color: #FFC107;"></i> Wind
+                </div>
+            </div>
+            <div class="legend-section ai-routes-legend">
+                <div class="legend-title">AI Competitor Routes</div>
+                <div class="legend-item">
+                    <i class="fas fa-minus" style="color: #FF4444;"></i> Aggressive Strategy
+                </div>
+                <div class="legend-item">
+                    <i class="fas fa-minus" style="color: #9C27B0;"></i> Premium Strategy
+                </div>
+                <div class="legend-item">
+                    <i class="fas fa-minus" style="color: #FF9800;"></i> Budget Strategy
+                </div>
+                <div class="legend-item">
+                    <i class="fas fa-minus" style="color: #2196F3;"></i> Balanced Strategy
                 </div>
             </div>
         </div>
