@@ -2,6 +2,8 @@
 
 Transform from a startup airline into a global aviation empire with **real-time flight tracking**, **AI competition**, and **comprehensive economic simulation**. Manage your fleet, optimize routes, and dominate the skies!
 
+> **📋 For Development Info**: See [PROJECT_STATUS.md](PROJECT_STATUS.md) for technical details, roadmap, and addiction-focused feature plans.
+
 ## 🚀 Key Features
 
 ### **🌍 Global Route Network**

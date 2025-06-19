@@ -74,6 +74,16 @@ function initTutorialFlightSimulator(viewer) {
     const hpRange = new Cesium.HeadingPitchRange();
     let speed = 10;
     const deltaRadians = Cesium.Math.toRadians(3.0);
+    
+    // Acceleration controls
+    let acceleration = 0; // Current acceleration
+    const maxAcceleration = 2.0; // Maximum acceleration rate
+    const accelerationDecay = 0.95; // How quickly acceleration decays when no input
+    const minSpeed = 1;
+    const maxSpeed = 200;
+    
+    // Track which keys are currently pressed
+    const keysPressed = new Set();
 
     // Start above Manhattan, NYC with good view of skyline
     let position = Cesium.Cartesian3.fromDegrees(-73.9851, 40.7589, 3000.0);
@@ -127,13 +137,24 @@ function initTutorialFlightSimulator(viewer) {
                 camera.lookAt(center, hpRange);
             });
 
-            // Keyboard controls (exact tutorial implementation)
+            // Enhanced keyboard controls with W/S acceleration
             document.addEventListener("keydown", function (e) {
+                // Add key to pressed set for continuous input
+                keysPressed.add(e.code);
+                
                 switch (e.code) {
+                    case "KeyW":
+                        // Accelerate forward - handled in animation loop for smooth acceleration
+                        console.log("🚀 W pressed - accelerating");
+                        break;
+                    case "KeyS":
+                        // Decelerate/brake - handled in animation loop for smooth deceleration  
+                        console.log("🛑 S pressed - decelerating");
+                        break;
                     case "ArrowDown":
                         if (e.shiftKey) {
-                            // speed down
-                            speed = Math.max(--speed, 1);
+                            // speed down (instant)
+                            speed = Math.max(--speed, minSpeed);
                         } else {
                             // pitch down
                             hpRoll.pitch -= deltaRadians;
@@ -144,8 +165,8 @@ function initTutorialFlightSimulator(viewer) {
                         break;
                     case "ArrowUp":
                         if (e.shiftKey) {
-                            // speed up
-                            speed = Math.min(++speed, 100);
+                            // speed up (instant)
+                            speed = Math.min(++speed, maxSpeed);
                         } else {
                             // pitch up
                             hpRoll.pitch += deltaRadians;
@@ -171,7 +192,7 @@ function initTutorialFlightSimulator(viewer) {
                         break;
                     case "ArrowLeft":
                         if (e.shiftKey) {
-                            // roll left until
+                            // roll left
                             hpRoll.roll -= deltaRadians;
                             if (hpRoll.roll < 0.0) {
                                 hpRoll.roll += Cesium.Math.TWO_PI;
@@ -188,8 +209,39 @@ function initTutorialFlightSimulator(viewer) {
                 }
             });
 
-            // Animation loop (exact tutorial implementation)
+            // Track key releases for smooth acceleration/deceleration
+            document.addEventListener("keyup", function (e) {
+                keysPressed.delete(e.code);
+                
+                if (e.code === "KeyW") {
+                    console.log("🔄 W released - reducing acceleration");
+                } else if (e.code === "KeyS") {
+                    console.log("🔄 S released - reducing deceleration");
+                }
+            });
+
+            // Enhanced animation loop with smooth acceleration/deceleration
             viewer.scene.preUpdate.addEventListener(function (scene, time) {
+                // Handle continuous W/S acceleration
+                if (keysPressed.has("KeyW")) {
+                    // Accelerate forward
+                    acceleration = Math.min(acceleration + 0.1, maxAcceleration);
+                } else if (keysPressed.has("KeyS")) {
+                    // Decelerate/brake
+                    acceleration = Math.max(acceleration - 0.15, -maxAcceleration);
+                } else {
+                    // Natural deceleration when no input
+                    acceleration *= accelerationDecay;
+                    if (Math.abs(acceleration) < 0.01) {
+                        acceleration = 0;
+                    }
+                }
+                
+                // Apply acceleration to speed
+                speed += acceleration;
+                speed = Math.max(minSpeed, Math.min(speed, maxSpeed));
+                
+                // Update movement
                 speedVector = Cesium.Cartesian3.multiplyByScalar(
                     Cesium.Cartesian3.UNIT_X,
                     speed / 10,
@@ -218,15 +270,24 @@ function initTutorialFlightSimulator(viewer) {
                 }
             });
 
-            // HUD updates (exact tutorial implementation)
+            // Enhanced HUD updates with acceleration info
             viewer.scene.preRender.addEventListener(function (scene, time) {
                 if (headingSpan) headingSpan.innerHTML = Cesium.Math.toDegrees(hpRoll.heading).toFixed(1);
                 if (pitchSpan) pitchSpan.innerHTML = Cesium.Math.toDegrees(hpRoll.pitch).toFixed(1);
                 if (rollSpan) rollSpan.innerHTML = Cesium.Math.toDegrees(hpRoll.roll).toFixed(1);
-                if (speedSpan) speedSpan.innerHTML = speed.toFixed(1);
+                if (speedSpan) {
+                    // Show speed with acceleration indicator
+                    const accelIndicator = acceleration > 0.1 ? " 🚀" : (acceleration < -0.1 ? " 🛑" : "");
+                    speedSpan.innerHTML = speed.toFixed(1) + accelIndicator;
+                }
             });
 
             console.log('✅ Tutorial Flight Simulator loaded successfully');
+            console.log('🎮 Controls:');
+            console.log('   W - Accelerate forward (hold for continuous acceleration)');
+            console.log('   S - Decelerate/brake (hold for continuous deceleration)');
+            console.log('   Arrow Keys - Pitch/Roll/Turn (Shift+Arrow for speed/roll)');
+            console.log('   Speed Range: 1-200, Smooth acceleration with decay');
 
         } catch (error) {
             console.log(`Error loading model: ${error}`);

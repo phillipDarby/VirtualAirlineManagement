@@ -180,7 +180,7 @@
                     </div>
                 </div>
                 
-                <!-- Tutorial Toolbar (exact from Cesium tutorial) -->
+                <!-- Flight Simulator HUD and Controls -->
                 <div id="toolbar">
                     <table class="infoPanel">
                         <tbody>
@@ -206,6 +206,41 @@
                             </tr>
                         </tbody>
                     </table>
+                </div>
+
+                <!-- Flight Controls Instructions -->
+                <div id="flight-controls" class="flight-controls-panel">
+                    <h4><i class="fas fa-gamepad"></i> Flight Controls</h4>
+                    <div class="controls-section">
+                        <div class="control-group">
+                            <div class="control-category">
+                                <strong>🚀 Acceleration</strong>
+                                <ul>
+                                    <li><kbd>W</kbd> - Accelerate forward (hold for continuous)</li>
+                                    <li><kbd>S</kbd> - Decelerate/brake (hold for continuous)</li>
+                                </ul>
+                            </div>
+                            <div class="control-category">
+                                <strong>✈️ Flight Controls</strong>
+                                <ul>
+                                    <li><kbd>↑</kbd> - Pitch up</li>
+                                    <li><kbd>↓</kbd> - Pitch down</li>
+                                    <li><kbd>←</kbd> - Turn left</li>
+                                    <li><kbd>→</kbd> - Turn right</li>
+                                </ul>
+                            </div>
+                            <div class="control-category">
+                                <strong>🎛️ Advanced</strong>
+                                <ul>
+                                    <li><kbd>Shift</kbd> + <kbd>↑↓</kbd> - Instant speed change</li>
+                                    <li><kbd>Shift</kbd> + <kbd>←→</kbd> - Roll aircraft</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="speed-info">
+                        <small><i class="fas fa-info-circle"></i> Speed range: 1-200 m/s | 🚀 = Accelerating | 🛑 = Braking</small>
+                    </div>
                 </div>
                 
                 <!-- Cesium Exit Button -->
