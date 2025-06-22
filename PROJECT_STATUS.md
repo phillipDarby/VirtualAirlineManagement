@@ -5,7 +5,7 @@
 > - **CLAUDE.md**: Developer quick reference and essential commands
 > - **PROJECT_STATUS.md** (this file): Complete technical documentation and roadmap
 
-## 📋 Current Project State (December 2024)
+## 📋 Current Project State (June 2025)
 
 ### **Game Overview**
 Virtual Airline Management is a **comprehensive airline tycoon simulation** built as a Flask web application. Players manage an airline empire with $100B starting capital, competing against 8 AI airlines across 66 global airports and 168 routes.
@@ -15,7 +15,7 @@ Virtual Airline Management is a **comprehensive airline tycoon simulation** buil
 #### **Core Technology Stack**
 - **Backend**: Flask + Socket.IO (real-time WebSocket communication)
 - **Frontend**: Single-page web app with advanced 3D graphics
-- **Database**: SQLite with comprehensive game state persistence
+- **Database**: SQLite with unified schema (legacy fleet table removed June 2025)
 - **Maps**: Leaflet (2D), MapTiler SDK (3D terrain), Cesium (flight simulator)
 - **Graphics**: Three.js integration for aircraft models
 
@@ -58,6 +58,7 @@ VirtualAirlineManagement/
 - **Financing Options**: Cash purchase vs. lease agreements
 - **Fleet Economics**: 4% annual depreciation, realistic operational costs
 - **Aircraft Trading**: Sell aircraft when parked for fleet optimization
+- **Route Assignment**: Assign owned aircraft to profitable routes with frequency control
 
 #### **📊 Economic Simulation**
 - **Starting Capital**: $100B for building aviation empire
@@ -502,9 +503,10 @@ CREATE TABLE leaderboards (
 
 **Strengths:**
 - Excellent technical foundation with real-time 3D tracking
-- Comprehensive economic simulation
+- Comprehensive economic simulation with unified database schema
 - Professional UI/UX design
 - Sophisticated AI competition system
+- Functional fleet management and route assignment system
 
 **Missing for Addiction:**
 - Achievement and progression rewards
