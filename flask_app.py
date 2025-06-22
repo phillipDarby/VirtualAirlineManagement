@@ -86,21 +86,30 @@ def load_airports():
 AIRPORTS = load_airports()
 
 def load_aircraft():
-    """Load aircraft from database"""
+    """Load owned aircraft from database"""
     try:
         with sqlite3.connect(db_path) as conn:
+            # Load from modern owned_aircraft table
             query = """
-                SELECT id, registration, airframeIcao, logLocation, airlineCode
-                FROM fleet 
-                WHERE (airlineCode = ? OR airlineCode IS NULL)
-                AND registration IS NOT NULL 
-                AND airframeIcao IS NOT NULL
+                SELECT id, model as aircraft_type, 
+                       json_extract(spec_data, '$.model') as registration,
+                       location, 'active' as status,
+                       current_value, financing_type, spec_data
+                FROM owned_aircraft
             """
             conn.row_factory = sqlite3.Row
-            cursor = conn.execute(query, (1,))  # airline_id = 1
-            return [dict(row) for row in cursor.fetchall()]
+            cursor = conn.execute(query)
+            aircraft_data = [dict(row) for row in cursor.fetchall()]
+            
+            # Fix registration field - extract from spec_data or use id
+            for aircraft in aircraft_data:
+                if not aircraft['registration']:
+                    aircraft['registration'] = aircraft['id']
+            
+            print(f"✈️ Loaded {len(aircraft_data)} owned aircraft from owned_aircraft table")
+            return aircraft_data
     except Exception as e:
-        print(f"Error loading aircraft: {e}")
+        print(f"❌ Error loading aircraft: {e}")
         return []
 
 def load_routes():
@@ -156,9 +165,54 @@ def calculate_curved_position(lat1, lon1, lat2, lon2, progress):
     return lat, lon
 
 def load_assignments():
-    """Load current route assignments"""
+    """Load current route assignments for existing aircraft"""
     try:
         with sqlite3.connect(db_path) as conn:
+            # Try to load assignments with modern owned_aircraft table first
+            try:
+                cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='owned_aircraft'")
+                if cursor.fetchone():
+                    query = """
+                        SELECT ra.aircraft_id, ra.route_id, ra.frequency_weekly, 
+                               ra.fare_economy, ra.fare_business, ra.active,
+                               r.departure_airport, r.arrival_airport, r.distance_nm
+                        FROM route_assignments ra
+                        JOIN routes r ON ra.route_id = r.id
+                        JOIN owned_aircraft oa ON ra.aircraft_id = oa.id
+                        WHERE ra.active = 1
+                    """
+                    conn.row_factory = sqlite3.Row
+                    cursor = conn.execute(query)
+                    assignments = [dict(row) for row in cursor.fetchall()]
+                    print(f"📋 Loaded {len(assignments)} route assignments from owned_aircraft")
+                    return assignments
+            except sqlite3.OperationalError:
+                pass  # owned_aircraft table doesn't exist or JOIN failed
+            
+            # Fall back to legacy fleet table
+            try:
+                cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='fleet'")
+                if cursor.fetchone():
+                    query = """
+                        SELECT COALESCE(f.aircraft_id, ra.aircraft_id) as aircraft_id, 
+                               ra.route_id, ra.frequency_weekly, 
+                               ra.fare_economy, ra.fare_business, ra.active,
+                               r.departure_airport, r.arrival_airport, r.distance_nm
+                        FROM route_assignments ra
+                        JOIN routes r ON ra.route_id = r.id
+                        LEFT JOIN fleet f ON ra.aircraft_id = f.id
+                        WHERE ra.active = 1
+                    """
+                    conn.row_factory = sqlite3.Row
+                    cursor = conn.execute(query)
+                    assignments = [dict(row) for row in cursor.fetchall()]
+                    print(f"📋 Loaded {len(assignments)} route assignments from legacy system")
+                    return assignments
+            except sqlite3.OperationalError:
+                pass  # fleet table doesn't exist or JOIN failed
+            
+            # No valid aircraft table found, load assignments without aircraft validation
+            print("⚠️ Loading assignments without aircraft table validation")
             query = """
                 SELECT ra.aircraft_id, ra.route_id, ra.frequency_weekly, 
                        ra.fare_economy, ra.fare_business, ra.active,
@@ -169,9 +223,11 @@ def load_assignments():
             """
             conn.row_factory = sqlite3.Row
             cursor = conn.execute(query)
-            return [dict(row) for row in cursor.fetchall()]
+            assignments = [dict(row) for row in cursor.fetchall()]
+            print(f"📋 Loaded {len(assignments)} route assignments (no aircraft validation)")
+            return assignments
     except Exception as e:
-        print(f"Error loading assignments: {e}")
+        print(f"❌ Error loading assignments: {e}")
         return []
 
 def generate_active_flights(assignments, time_multiplier=1.0):
@@ -437,7 +493,10 @@ def api_airports():
 def api_marketplace():
     """Get aircraft marketplace data"""
     try:
+        print(f"🛩️ Loading marketplace data from: {aircraft_marketplace.db_path}")
         market_aircraft = aircraft_marketplace.get_market_aircraft()
+        print(f"📊 Found {len(market_aircraft)} aircraft in marketplace")
+        
         aircraft_data = []
         for aircraft in market_aircraft:
             aircraft_data.append({
@@ -452,8 +511,40 @@ def api_marketplace():
                 'price': aircraft.asking_price,
                 'lease_rate': aircraft.lease_rate_monthly
             })
+        
+        if len(aircraft_data) == 0:
+            print("⚠️ No aircraft found in marketplace - checking if market needs to be populated")
+            # Try to populate market if empty
+            try:
+                print("🔄 Attempting to populate marketplace...")
+                generated_aircraft = aircraft_marketplace.generate_market_aircraft(50)
+                aircraft_marketplace.save_market_aircraft(generated_aircraft)
+                print(f"✅ Generated {len(generated_aircraft)} aircraft for marketplace")
+                
+                # Reload after populating
+                market_aircraft = aircraft_marketplace.get_market_aircraft()
+                aircraft_data = []
+                for aircraft in market_aircraft:
+                    aircraft_data.append({
+                        'id': aircraft.id,
+                        'model': aircraft.spec.model,
+                        'capacity': aircraft.spec.passenger_capacity,
+                        'range': aircraft.spec.max_range,
+                        'speed': aircraft.spec.cruise_speed,
+                        'age': aircraft.age_years,
+                        'condition': aircraft.condition.value,
+                        'location': aircraft.location,
+                        'price': aircraft.asking_price,
+                        'lease_rate': aircraft.lease_rate_monthly
+                    })
+            except Exception as populate_error:
+                print(f"❌ Failed to populate marketplace: {populate_error}")
+        
         return jsonify(aircraft_data)
     except Exception as e:
+        print(f"❌ Marketplace API error: {e}")
+        import traceback
+        traceback.print_exc()
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/owned_aircraft')
@@ -879,7 +970,7 @@ def api_sync_aircraft():
 @app.route('/api/time_speed', methods=['POST'])
 def api_set_time_speed():
     """Set time speed multiplier"""
-    global time_speed
+    global time_speed, reference_time
     try:
         data = request.get_json()
         new_speed = float(data.get('speed', 1.0))
@@ -887,13 +978,22 @@ def api_set_time_speed():
         # Validate speed range (0.05x to 200x)
         if new_speed < 0.05 or new_speed > 200:
             return jsonify({'error': 'Speed must be between 0.05x and 200x'}), 400
-            
+        
+        # Calculate current accelerated time before changing speed
+        real_time = time.time()
+        elapsed_real_time = real_time - reference_time
+        current_accelerated_time = elapsed_real_time * time_speed
+        
+        # Update reference time to maintain continuity
+        # New reference time = current real time - (current accelerated time / new speed)
+        reference_time = real_time - (current_accelerated_time / new_speed)
+        
         time_speed = new_speed
         
         # Broadcast new speed to all clients
         socketio.emit('time_speed_update', {'speed': time_speed})
         
-        print(f"⚡ Time speed set to {time_speed}x")
+        print(f"⚡ Time speed set to {time_speed}x (reference time adjusted for continuity)")
         return jsonify({'success': True, 'speed': time_speed})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -1424,6 +1524,8 @@ def api_test_simple():
 @app.route('/api/reset_game', methods=['POST'])
 def reset_game():
     """Reset the entire game to initial state by deleting and recreating the database"""
+    global db_path, route_economics, aircraft_marketplace, ai_competition, AIRPORTS
+    
     try:
         print("🔄 Resetting game database...")
         
@@ -1440,10 +1542,10 @@ def reset_game():
         
         # Remove existing database files
         for db_file in db_files:
-            db_path = os.path.join(project_dir, db_file)
-            if os.path.exists(db_path):
+            file_path = os.path.join(project_dir, db_file)
+            if os.path.exists(file_path):
                 try:
-                    os.remove(db_path)
+                    os.remove(file_path)
                     print(f"🗑️ Removed {db_file}")
                 except OSError as e:
                     print(f"⚠️ Could not remove {db_file}: {e}")
@@ -1461,6 +1563,14 @@ def reset_game():
             
             if result.returncode == 0:
                 print("✅ Database reset successfully")
+                
+                # IMPORTANT: Reinitialize global objects with new database
+                db_path = initialize_database_if_needed()
+                route_economics = RouteEconomics(db_path)
+                aircraft_marketplace = AircraftMarketplace(db_path)
+                ai_competition = AICompetitionManager(db_path)
+                AIRPORTS = load_airports()
+                print("🔄 Global objects refreshed with new database")
                 
                 # Trigger a global refresh of all connected clients
                 socketio.emit('game_reset', {

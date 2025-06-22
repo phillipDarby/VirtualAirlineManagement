@@ -602,10 +602,14 @@ class RouteEconomics:
             return False, "Route not found"
         
         # Validate aircraft exists and is available
-        cursor.execute("SELECT id FROM fleet WHERE id = ?", (aircraft_id,))
+        # Try owned_aircraft table first (modern system)
+        cursor.execute("SELECT id FROM owned_aircraft WHERE id = ?", (aircraft_id,))
         if not cursor.fetchone():
-            conn.close()
-            return False, "Aircraft not found"
+            # Fall back to fleet table (legacy system)
+            cursor.execute("SELECT id FROM fleet WHERE id = ?", (aircraft_id,))
+            if not cursor.fetchone():
+                conn.close()
+                return False, "Aircraft not found"
         
         # Check if aircraft is already assigned
         cursor.execute("SELECT id FROM route_assignments WHERE aircraft_id = ? AND active = 1", (aircraft_id,))

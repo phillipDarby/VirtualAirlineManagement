@@ -700,6 +700,13 @@ class AircraftMarketplace:
             # Remove from route assignments if any
             cursor.execute("DELETE FROM route_assignments WHERE aircraft_id = ?", (aircraft_id,))
             
+            # Also remove from fleet table if it exists (legacy table)
+            try:
+                cursor.execute("DELETE FROM fleet WHERE aircraft_id = ? OR id = ?", (aircraft_id, aircraft_id))
+            except sqlite3.OperationalError:
+                # fleet table doesn't exist, skip
+                pass
+            
             conn.commit()
             
             message = f"Sold {spec.model} for ${sale_price:.1f}M"
