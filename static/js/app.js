@@ -25,6 +25,7 @@ class AircraftTracker {
         this.aiRouteLines = new Map();
         this.aiRoutes = [];
         this.isAssigningRoute = false;
+        this.legendVisible = false;
         this.currentlyFollowing = null; // Track which aircraft camera is following
         this.freeCameraMode = false; // Free camera mode toggle
         this.selectedFlight = null; // Track selected flight for camera control - null = free camera, selected = locked camera
@@ -435,6 +436,16 @@ class AircraftTracker {
             this.toggleWeather();
         });
 
+        // Legend toggle
+        document.getElementById('toggle-legend').addEventListener('click', () => {
+            this.toggleLegend();
+        });
+
+        // Info panel close button
+        document.getElementById('close-info-panel').addEventListener('click', () => {
+            this.hideInfoPanel();
+        });
+
         // Map style selector
         document.getElementById('map-style').addEventListener('change', (e) => {
             this.changeMapStyle(e.target.value);
@@ -548,7 +559,9 @@ class AircraftTracker {
                 fillOpacity: 0.8
             }).addTo(this.map);
 
-            marker.bindPopup(`<b>${airport.name}</b><br>Code: ${code}`);
+            marker.on('click', () => {
+                this.showInfoPanel('airport', { ...airport, code });
+            });
             this.airportMarkers.set(code, marker);
         });
 
@@ -1026,18 +1039,9 @@ class AircraftTracker {
             // Check for weather impact at current location
             const weatherImpact = this.checkWeatherImpact(flight);
             
-            marker.bindPopup(`
-                <b>${flight.name}</b><br>
-                Route: ${flight.route}<br>
-                Status: ${flight.status}<br>
-                Progress: ${flight.progress.toFixed(1)}%<br>
-                Speed: ${flight.ground_speed} knots<br>
-                Altitude: ${flight.altitude} ft<br>
-                Heading: ${compassHeading.toFixed(0)}°<br>
-                <b>👥 Passengers: ${flight.passengers_on_flight || 'N/A'}</b><br>
-                <b>📊 Load Factor: ${flight.load_factor_percent || 'N/A'}%</b><br>
-                ${weatherImpact.message ? `<br><span style="color: ${weatherImpact.color};">⚠️ ${weatherImpact.message}</span>` : ''}
-            `);
+            marker.on('click', () => {
+                this.showInfoPanel('aircraft', flight);
+            });
 
             this.aircraftMarkers.set(flight.id, marker);
             
@@ -1187,14 +1191,13 @@ class AircraftTracker {
                     icon: restingIcon
                 }).addTo(this.map);
                 
-                marker.bindPopup(`
-                    <b>🛏️ ${aircraftInfo.registration || `Aircraft-${assignment.aircraft_id}`}</b><br>
-                    Status: Resting at ${assignment.departure_airport}<br>
-                    Aircraft: ${aircraftInfo.airframeIcao || 'Unknown'}<br>
-                    Route: ${assignment.departure_airport} → ${assignment.arrival_airport}<br>
-                    Next Departure: ${nextDeparture}<br>
-                    Frequency: ${assignment.frequency_weekly}/week
-                `);
+                marker.on('click', () => {
+                    this.showInfoPanel('aircraft', { 
+                        ...assignment, 
+                        ...aircraftInfo, 
+                        nextDeparture 
+                    });
+                });
                 
                 this.aircraftMarkers.set(`resting-${assignment.aircraft_id}`, marker);
             });
@@ -1252,10 +1255,10 @@ class AircraftTracker {
         
         this.is3DMode = true;
         
-        // Hide 2D map and legend, show 3D viewer
+        // Hide 2D map, show 3D viewer, respect legend toggle preference
         document.getElementById('map').style.display = 'none';
         document.getElementById('flight-3d-viewer').style.display = 'block';
-        document.querySelector('.legend').style.display = 'none'; // Hide legend in 3D mode
+        // Legend visibility controlled by user toggle preference, not automatically hidden
         
         // Toggle button visibility
         document.getElementById('toggle-3d-flight').style.display = 'none';
@@ -1291,11 +1294,11 @@ class AircraftTracker {
         this.is3DMode = false;
         this.isGlobeMode = false;
         
-        // Show 2D map and legend, hide 3D and globe viewers
+        // Show 2D map, hide 3D and globe viewers, respect legend toggle preference
         document.getElementById('map').style.display = 'block';
         document.getElementById('flight-3d-viewer').style.display = 'none';
         document.getElementById('globe-flight-viewer').style.display = 'none';
-        document.querySelector('.legend').style.display = 'block'; // Show legend in 2D mode
+        // Legend visibility controlled by user toggle preference, not automatically shown
         
         // Toggle button visibility
         document.getElementById('toggle-3d-flight').style.display = 'inline-block';
@@ -1314,11 +1317,11 @@ class AircraftTracker {
         this.is3DMode = false;
         
         // Always update UI regardless of globe initialization success
-        // Hide 2D map, 3D viewer, and legend; show globe viewer
+        // Hide 2D map and 3D viewer, show globe viewer, respect legend toggle preference
         document.getElementById('map').style.display = 'none';
         document.getElementById('flight-3d-viewer').style.display = 'none';
         document.getElementById('globe-flight-viewer').style.display = 'block';
-        document.querySelector('.legend').style.display = 'none'; // Hide legend in globe mode
+        // Legend visibility controlled by user toggle preference, not automatically hidden
         
         // Toggle button visibility - ALWAYS show free camera button in globe mode
         document.getElementById('toggle-3d-flight').style.display = 'none';
@@ -2911,7 +2914,7 @@ class AircraftTracker {
             </div>
         `;
         
-        routeLine.bindPopup(popupContent);
+        // Route lines don't use popups anymore - info available via info panel
         
         // Store the route line
         this.aiRouteLines.set(routeId, routeLine);
@@ -3003,15 +3006,7 @@ class AircraftTracker {
                         }
                     );
                     
-                    // Add popup with route information
-                    routeLine.bindPopup(`
-                        <div class="route-popup">
-                            <h4>${route.departure_airport} → ${route.arrival_airport}</h4>
-                            <p><strong>Distance:</strong> ${route.distance_nm} nm</p>
-                            <p><strong>Base Price:</strong> $${route.base_ticket_price}</p>
-                            <p><strong>Route ID:</strong> ${route.id}</p>
-                        </div>
-                    `);
+                    // Route lines don't use popups anymore - info available via info panel
                     
                     routeLine.addTo(this.map);
                     
@@ -3135,15 +3130,7 @@ class AircraftTracker {
                     }
                 );
                 
-                // Add popup with route information
-                routeLine.bindPopup(`
-                    <div class="route-popup">
-                        <h4>${route.departure_airport} → ${route.arrival_airport}</h4>
-                        <p><strong>Distance:</strong> ${route.distance_nm} nm</p>
-                        <p><strong>Base Price:</strong> $${route.base_ticket_price}</p>
-                        <p><strong>Route ID:</strong> ${route.id}</p>
-                    </div>
-                `);
+                // Route lines don't use popups anymore - info available via info panel
                 
                 this.routeNetworkLayer.addLayer(routeLine);
             }
@@ -3635,6 +3622,189 @@ class AircraftTracker {
         }
     }
 
+    toggleLegend() {
+        this.legendVisible = !this.legendVisible;
+        const button = document.getElementById('toggle-legend');
+        const legend = document.querySelector('.legend');
+        
+        if (this.legendVisible) {
+            button.classList.add('active');
+            legend.style.display = 'block';
+            console.log('📋 Legend shown');
+        } else {
+            button.classList.remove('active');
+            legend.style.display = 'none';
+            console.log('📋 Legend hidden');
+        }
+    }
+
+    showInfoPanel(type, data) {
+        const panel = document.getElementById('info-panel');
+        const title = document.getElementById('info-panel-title');
+        const image = document.getElementById('info-image');
+        const imageLoading = document.getElementById('image-loading');
+        const details = document.getElementById('info-panel-details');
+        
+        // Show panel
+        panel.style.display = 'flex';
+        
+        // Reset image
+        image.style.display = 'none';
+        imageLoading.style.display = 'block';
+        
+        if (type === 'airport') {
+            this.showAirportInfo(data, title, image, imageLoading, details);
+        } else if (type === 'aircraft') {
+            this.showAircraftInfo(data, title, image, imageLoading, details);
+        }
+    }
+
+    showAirportInfo(airport, title, image, imageLoading, details) {
+        title.textContent = `${airport.name} (${airport.code})`;
+        
+        // Load satellite image
+        const satelliteUrl = `https://api.mapbox.com/styles/v1/mapbox/satellite-v9/static/${airport.lon},${airport.lat},15,0/400x200@2x?access_token=pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4NXVycTA2emYycXBndHRqcmZ3N3gifQ.rJcFIG214AriISLbB6B5aw`;
+        
+        image.src = satelliteUrl;
+        image.alt = `Satellite view of ${airport.name}`;
+        image.onload = () => {
+            imageLoading.style.display = 'none';
+            image.style.display = 'block';
+        };
+        
+        // Generate details HTML
+        details.innerHTML = `
+            <h4><i class="fas fa-plane"></i> Airport Information</h4>
+            <div class="info-detail-item">
+                <span class="info-detail-label">ICAO Code:</span>
+                <span class="info-detail-value">${airport.code}</span>
+            </div>
+            <div class="info-detail-item">
+                <span class="info-detail-label">City:</span>
+                <span class="info-detail-value">${airport.city}</span>
+            </div>
+            <div class="info-detail-item">
+                <span class="info-detail-label">Country:</span>
+                <span class="info-detail-value">${airport.country}</span>
+            </div>
+            <div class="info-detail-item">
+                <span class="info-detail-label">Coordinates:</span>
+                <span class="info-detail-value">${airport.lat.toFixed(4)}, ${airport.lon.toFixed(4)}</span>
+            </div>
+        `;
+    }
+
+    showAircraftInfo(aircraft, title, image, imageLoading, details) {
+        title.textContent = aircraft.name || aircraft.registration || 'Aircraft Information';
+        
+        // Load aircraft image
+        const aircraftModel = aircraft.model || aircraft.airframeIcao || 'A321';
+        const aircraftImageUrl = `https://aircraft-database.vercel.app/api/aircraft/${aircraftModel.toLowerCase()}/image`;
+        
+        image.src = aircraftImageUrl;
+        image.alt = `${aircraftModel} aircraft`;
+        image.onload = () => {
+            imageLoading.style.display = 'none';
+            image.style.display = 'block';
+        };
+        image.onerror = () => {
+            // Fallback to a generic aircraft image
+            image.src = 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=400&h=200&fit=crop';
+            image.onload();
+        };
+        
+        // Generate details HTML based on aircraft type
+        let detailsHTML = `<h4><i class="fas fa-plane"></i> Aircraft Information</h4>`;
+        
+        if (aircraft.status) {
+            // In-flight aircraft
+            const compassHeading = ((aircraft.heading || 0) + 360) % 360;
+            const weatherImpact = this.checkWeatherImpact(aircraft);
+            
+            detailsHTML += `
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Registration:</span>
+                    <span class="info-detail-value">${aircraft.name || 'N/A'}</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Route:</span>
+                    <span class="info-detail-value">${aircraft.route || 'N/A'}</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Status:</span>
+                    <span class="info-detail-value status ${aircraft.status.toLowerCase()}">${aircraft.status}</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Progress:</span>
+                    <span class="info-detail-value">${aircraft.progress?.toFixed(1) || 0}%</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Speed:</span>
+                    <span class="info-detail-value">${aircraft.ground_speed || 0} knots</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Altitude:</span>
+                    <span class="info-detail-value">${aircraft.altitude || 0} ft</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Heading:</span>
+                    <span class="info-detail-value">${compassHeading.toFixed(0)}°</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Passengers:</span>
+                    <span class="info-detail-value">${aircraft.passengers_on_flight || 'N/A'}</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Load Factor:</span>
+                    <span class="info-detail-value">${aircraft.load_factor_percent || 'N/A'}%</span>
+                </div>
+            `;
+            
+            if (weatherImpact.message) {
+                detailsHTML += `
+                    <div class="info-detail-item">
+                        <span class="info-detail-label">Weather:</span>
+                        <span class="info-detail-value" style="color: ${weatherImpact.color};">⚠️ ${weatherImpact.message}</span>
+                    </div>
+                `;
+            }
+        } else {
+            // Resting aircraft
+            detailsHTML += `
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Registration:</span>
+                    <span class="info-detail-value">${aircraft.registration || 'N/A'}</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Status:</span>
+                    <span class="info-detail-value status parked">Resting</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Location:</span>
+                    <span class="info-detail-value">${aircraft.departure_airport || 'N/A'}</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Aircraft Type:</span>
+                    <span class="info-detail-value">${aircraft.airframeIcao || 'Unknown'}</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Route:</span>
+                    <span class="info-detail-value">${aircraft.departure_airport} → ${aircraft.arrival_airport}</span>
+                </div>
+                <div class="info-detail-item">
+                    <span class="info-detail-label">Frequency:</span>
+                    <span class="info-detail-value">${aircraft.frequency_weekly || 0}/week</span>
+                </div>
+            `;
+        }
+        
+        details.innerHTML = detailsHTML;
+    }
+
+    hideInfoPanel() {
+        document.getElementById('info-panel').style.display = 'none';
+    }
+
     checkWeatherImpact(flight) {
         if (!this.weatherSystem.enabled) {
             return { message: null, color: 'white' };
@@ -3968,12 +4138,12 @@ class AircraftTracker {
         
         this.isCesiumMode = true;
         
-        // Hide other elements and show cesium simulator
+        // Hide other elements and show cesium simulator, respect legend toggle preference
         document.getElementById('map').style.display = 'none';
         document.getElementById('flight-3d-viewer').style.display = 'none';
         document.getElementById('globe-flight-viewer').style.display = 'none';
         document.getElementById('sidebar').style.display = 'none';
-        document.querySelector('.legend').style.display = 'none';
+        // Legend visibility controlled by user toggle preference, not automatically hidden
         document.getElementById('cesium-flight-simulator').style.display = 'block';
         
         // Initialize Cesium viewer if not already done
@@ -4081,11 +4251,11 @@ class AircraftTracker {
         
         this.isCesiumMode = false;
         
-        // Hide cesium simulator and show main interface
+        // Hide cesium simulator and show main interface, respect legend toggle preference
         document.getElementById('cesium-flight-simulator').style.display = 'none';
         document.getElementById('map').style.display = 'block';
         document.getElementById('sidebar').style.display = 'block';
-        document.querySelector('.legend').style.display = 'block';
+        // Legend visibility controlled by user toggle preference, not automatically shown
         
         // Clean up cesium viewer if needed
         if (this.cesiumViewer) {

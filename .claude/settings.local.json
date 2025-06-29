@@ -47,7 +47,10 @@
       "Bash(pip3 install:*)",
       "WebFetch(domain:sandcastle.cesium.com)",
       "Bash(sed:*)",
-      "Bash(git push:*)"
+      "Bash(git push:*)",
+      "Bash(apt:*)",
+      "Bash(apt install:*)",
+      "Bash(awk:*)"
     ],
     "deny": []
   }

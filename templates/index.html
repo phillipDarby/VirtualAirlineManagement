@@ -43,11 +43,6 @@
             </div>
             
             <div class="control-group">
-                <label><i class="fas fa-chart-line"></i></label>
-                <span id="cash-flow" class="cash-flow-amount">$0/mo</span>
-            </div>
-            
-            <div class="control-group">
                 <label><i class="fas fa-plane"></i></label>
                 <span id="fleet-count">0 aircraft</span>
             </div>
@@ -72,6 +67,12 @@
             <div class="control-group">
                 <button id="toggle-weather" class="btn btn-secondary active" title="Toggle Weather">
                     <i class="fas fa-cloud"></i>
+                </button>
+            </div>
+            
+            <div class="control-group">
+                <button id="toggle-legend" class="btn btn-secondary" title="Toggle Legend">
+                    <i class="fas fa-list-ul"></i>
                 </button>
             </div>
             
@@ -248,6 +249,27 @@
                     <button id="exit-cesium-mode" class="btn btn-danger">
                         <i class="fas fa-times"></i> Exit Flight Simulator
                     </button>
+                </div>
+            </div>
+            
+            <!-- Info Panel -->
+            <div id="info-panel" class="info-panel" style="display: none;">
+                <div class="info-panel-header">
+                    <h3 id="info-panel-title">Information</h3>
+                    <button id="close-info-panel" class="btn btn-secondary">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="info-panel-content">
+                    <div id="info-panel-image" class="info-panel-image">
+                        <img id="info-image" src="" alt="" style="display: none;">
+                        <div id="image-loading" class="image-loading">
+                            <i class="fas fa-spinner fa-spin"></i> Loading image...
+                        </div>
+                    </div>
+                    <div id="info-panel-details" class="info-panel-details">
+                        <!-- Details will be populated by JavaScript -->
+                    </div>
                 </div>
             </div>
             
@@ -490,7 +512,7 @@
         </div>
 
         <!-- Legend -->
-        <div class="legend">
+        <div id="legend" class="legend" style="display: none;">
             <h4>Legend</h4>
             <div class="legend-section">
                 <div class="legend-item">

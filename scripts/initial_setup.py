@@ -193,7 +193,7 @@ def create_initial_database(db_path: str):
             CREATE TABLE IF NOT EXISTS airline_finances (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
-                cash_balance REAL DEFAULT 100000000,
+                cash_balance REAL DEFAULT 300000000,
                 revenue REAL DEFAULT 0,
                 expenses REAL DEFAULT 0,
                 profit_loss REAL DEFAULT 0,
@@ -311,7 +311,7 @@ def create_initial_database(db_path: str):
             VALUES (?, ?, ?, ?, ?, ?)
         ''', (
             datetime.now().isoformat(),
-            100000000,  # $100M starting cash - reasonable for airline tycoon
+            300000000,  # $300M starting cash - reasonable for airline tycoon
             0, 0, 0,
             "Initial airline setup"
         ))
@@ -458,7 +458,7 @@ def main():
         print("3. Check out the new 'Aircraft Market' and 'My Fleet' tabs")
         print("4. Start by browsing and purchasing your first aircraft!")
         
-        print(f"\n💰 Starting Cash: $100B")
+        print(f"\n💰 Starting Cash: $300M")
         print(f"🛩️  Available Aircraft: Check the marketplace")
         print(f"👨‍✈️ Sample Pilots: 4 pilots ready for duty")
         
