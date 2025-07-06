@@ -58,11 +58,6 @@
                 </button>
             </div>
             
-            <div class="control-group">
-                <button id="toggle-ai-routes" class="btn btn-secondary" title="Toggle AI Competitor Routes">
-                    <i class="fas fa-plane-departure"></i>
-                </button>
-            </div>
             
             <div class="control-group">
                 <button id="toggle-weather" class="btn btn-secondary active" title="Toggle Weather">
@@ -108,11 +103,6 @@
                 </button>
             </div>
             
-            <div class="control-group">
-                <button id="test-ai-routes" class="btn btn-info" title="Test AI Routes (Debug)" onclick="fetch('/api/ai_routes').then(r=>r.json()).then(d=>console.log('AI Routes Test:',d))">
-                    <i class="fas fa-bug"></i>
-                </button>
-            </div>
             
             <div class="control-group">
                 <button id="reset-game" class="btn btn-warning" title="Reset Game (Start Fresh)" onclick="return confirm('⚠️ WARNING: This will COMPLETELY RESET your game!\n\n• All aircraft will be removed\n• All financial progress will be lost\n• Database will be reinitialized\n• Game will restart like first time\n\nAre you absolutely sure you want to continue?')">
