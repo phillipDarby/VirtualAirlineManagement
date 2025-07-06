@@ -442,15 +442,7 @@ class AircraftTracker {
         console.log('🎮 UI initialized');
         
         // Debug: Test if AI routes button exists after UI init
-        setTimeout(() => {
-            const testButton = document.getElementById('toggle-ai-routes');
-            if (testButton) {
-                console.log('✅ AI routes button found after UI init');
-                console.log('Button element:', testButton);
-            } else {
-                console.error('❌ AI routes button still not found after UI init!');
-            }
-        }, 1000);
+        // AI routes debug code removed
     }
 
     async loadInitialData() {
@@ -942,8 +934,20 @@ class AircraftTracker {
         });
         
         // Show selected tab
-        document.getElementById(`${tabName}-tab`).classList.add('active');
-        document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+        const tabContent = document.getElementById(`${tabName}-tab`);
+        const tabButton = document.querySelector(`[data-tab="${tabName}"]`);
+        
+        if (tabContent) {
+            tabContent.classList.add('active');
+        } else {
+            console.error(`❌ Tab content not found: ${tabName}-tab`);
+        }
+        
+        if (tabButton) {
+            tabButton.classList.add('active');
+        } else {
+            console.error(`❌ Tab button not found: [data-tab="${tabName}"]`);
+        }
         
         // Load tab-specific data
         if (tabName === 'marketplace') {
@@ -954,6 +958,8 @@ class AircraftTracker {
             this.loadFleetData();
         } else if (tabName === 'economics') {
             this.loadEconomics();
+            // Ensure flight history is set up when economics tab is opened
+            setTimeout(() => this.setupFlightHistoryPnL(), 100);
         }
     }
 
