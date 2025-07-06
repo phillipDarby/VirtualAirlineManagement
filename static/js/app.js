@@ -2347,6 +2347,12 @@ class AircraftTracker {
     displayRouteAssignments(assignments, aircraft, routes) {
         const assignmentsList = document.getElementById('assignments-list');
         
+        // Safety check - element may not exist in enhanced aircraft system
+        if (!assignmentsList) {
+            console.log('ℹ️ assignments-list element not found - skipping route assignments display');
+            return;
+        }
+        
         if (assignments.length === 0) {
             assignmentsList.innerHTML = '<div class="no-data">No route assignments yet</div>';
             return;
