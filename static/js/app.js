@@ -417,16 +417,7 @@ class AircraftTracker {
         });
 
         // AI routes toggle
-        const aiRoutesButton = document.getElementById('toggle-ai-routes');
-        if (aiRoutesButton) {
-            console.log('✅ AI routes button found, adding event listener');
-            aiRoutesButton.addEventListener('click', () => {
-                console.log('🔥 AI routes button clicked!');
-                this.toggleAIRouteLines();
-            });
-        } else {
-            console.error('❌ AI routes button not found in DOM!');
-        }
+        // AI routes button removed
 
         // Weather toggle
         document.getElementById('toggle-weather').addEventListener('click', () => {
@@ -2972,45 +2963,7 @@ class AircraftTracker {
         }
     }
 
-    async toggleAIRouteLines() {
-        console.log('🤖 AI routes toggle clicked!');
-        this.aiRouteLinesVisible = !this.aiRouteLinesVisible;
-        const button = document.getElementById('toggle-ai-routes');
-        
-        if (this.aiRouteLinesVisible) {
-            button.classList.add('active');
-            console.log('🤖 AI route lines enabled - loading routes...');
-            
-            // Load AI routes if not already loaded
-            if (this.aiRoutes.length === 0) {
-                console.log('🔄 Loading AI routes for first time...');
-                await this.loadAIRoutes();
-            } else {
-                console.log(`🔄 Using cached AI routes (${this.aiRoutes.length} routes)`);
-            }
-            
-            console.log(`📍 Adding ${this.aiRoutes.length} AI route lines to map...`);
-            // Add route lines for all AI routes
-            this.aiRoutes.forEach((route, index) => {
-                console.log(`📍 Adding route ${index + 1}: ${route.route_name} (${route.airline_name})`);
-                this.addAIRouteLineForRoute(route);
-            });
-            
-            console.log(`✅ Added ${this.aiRouteLines.size} AI route lines to map`);
-            
-        } else {
-            button.classList.remove('active');
-            console.log('🤖 AI route lines disabled');
-            
-            // Remove all AI route lines
-            console.log(`🗑️ Removing ${this.aiRouteLines.size} AI route lines...`);
-            this.aiRouteLines.forEach(line => {
-                this.map.removeLayer(line);
-            });
-            this.aiRouteLines.clear();
-            console.log('✅ All AI route lines removed');
-        }
-    }
+    // AI route functions removed
 
     async loadAIRoutes() {
         try {
