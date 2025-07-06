@@ -583,6 +583,16 @@ class EnhancedAircraftManager:
             fuel_used = flight_row['fuel_required']
             now = datetime.now().isoformat()
             
+            # Calculate actual flight costs
+            fuel_cost = fuel_used * 6.0  # $6 per gallon
+            crew_cost = flight_row['planned_duration_hours'] * 500  # $500/hour for crew
+            airport_fees = 200  # Fixed airport fees
+            maintenance_cost = flight_row['distance_nm'] * 0.5  # $0.50 per nautical mile
+            
+            total_costs = fuel_cost + crew_cost + airport_fees + maintenance_cost
+            revenue = flight_row['total_revenue']
+            profit = revenue - total_costs
+            
             # Update flight status
             cursor.execute('''
                 UPDATE flights 
@@ -601,7 +611,7 @@ class EnhancedAircraftManager:
             ''', ("parked", destination, fuel_used, 
                   flight_row['planned_duration_hours'], now, aircraft_id))
             
-            # Add to flight history
+            # Add to flight history with calculated profit
             cursor.execute('''
                 INSERT INTO flight_history (
                     id, aircraft_id, flight_number, origin_airport, destination_airport,
@@ -612,8 +622,10 @@ class EnhancedAircraftManager:
                   flight_row['origin_airport'], flight_row['destination_airport'],
                   flight_row['distance_nm'], flight_row['planned_duration_hours'],
                   flight_row['passengers_boarded'], flight_row['cargo_loaded'],
-                  fuel_used, flight_row['total_revenue'], flight_row['profit_loss'],
+                  fuel_used, revenue, profit,
                   0.0, now))  # Will calculate condition after update
+            
+            print(f"💰 Flight {flight_row['flight_number']} completed: Revenue ${revenue:,.2f}, Costs ${total_costs:,.2f}, Profit ${profit:,.2f}")
             
             conn.commit()
             return True
