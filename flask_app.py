@@ -1175,7 +1175,7 @@ def api_economics():
         # Instead of total cash, use a more realistic investment base
         if cash_balance > 1000:  # If cash is unrealistically high (like 99 billion)
             # Use fleet size as proxy for investment base (each aircraft ~$100M investment)
-            fleet_investment = len(aircraft) * 100  # $100M per aircraft in millions
+            fleet_investment = fleet_size * 100  # $100M per aircraft in millions
             base_investment = max(fleet_investment, 100)  # Minimum $100M base
         else:
             base_investment = max(cash_balance, 100)  # Use actual cash if reasonable
@@ -1188,7 +1188,7 @@ def api_economics():
         bankruptcy = cash_balance < 0
         
         return jsonify({
-            'cash_balance': cash_balance / 1000000,  # Convert to millions
+            'cash_balance': cash_balance,  # Already in millions
             'fleet_value': fleet_value,
             'monthly_revenue': monthly_revenue,
             'monthly_costs': monthly_costs,
