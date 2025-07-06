@@ -76,6 +76,8 @@ enhanced_aircraft_manager = EnhancedAircraftManager(db_path)
 time_speed = 1.0
 # Reference time for consistent calculations
 reference_time = time.time()  # Fixed reference point
+# Track flight progress to prevent jumps during speed changes
+flight_progress_at_speed_change = {}  # {flight_id: (progress, real_time_when_speed_changed)}
 
 # Load airports from database
 def load_airports():
@@ -1010,7 +1012,7 @@ def api_sync_aircraft():
 @app.route('/api/time_speed', methods=['POST'])
 def api_set_time_speed():
     """Set time speed multiplier"""
-    global time_speed, reference_time
+    global time_speed, reference_time, flight_progress_at_speed_change
     try:
         data = request.get_json()
         new_speed = float(data.get('speed', 1.0))
@@ -1019,21 +1021,13 @@ def api_set_time_speed():
         if new_speed < 0.05 or new_speed > 200:
             return jsonify({'error': 'Speed must be between 0.05x and 200x'}), 400
         
-        # Calculate current accelerated time before changing speed
-        real_time = time.time()
-        elapsed_real_time = real_time - reference_time
-        current_accelerated_time = elapsed_real_time * time_speed
-        
-        # Update reference time to maintain continuity
-        # New reference time = current real time - (current accelerated time / new speed)
-        reference_time = real_time - (current_accelerated_time / new_speed)
-        
+        # Simply change the speed - progress tracking is handled in the main loop
         time_speed = new_speed
         
         # Broadcast new speed to all clients
         socketio.emit('time_speed_update', {'speed': time_speed})
         
-        print(f"⚡ Time speed set to {time_speed}x (reference time adjusted for continuity)")
+        print(f"⚡ Time speed set to {time_speed}x (captured progress for {len(flight_progress_at_speed_change)} flights)")
         return jsonify({'success': True, 'speed': time_speed})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -1377,10 +1371,24 @@ def broadcast_aircraft_updates():
                                 current_time = time.time()
                                 flight_duration = arrival_time - departure_time
                                 
-                                # Apply time speed acceleration to elapsed time
-                                real_elapsed_time = current_time - departure_time
-                                accelerated_elapsed_time = real_elapsed_time * time_speed
-                                progress = min(max(accelerated_elapsed_time / flight_duration, 0), 1) if flight_duration > 0 else 0
+                                # Store current progress before any speed calculation for next speed change
+                                if flight.id not in flight_progress_at_speed_change:
+                                    # Initialize with current progress from database if available
+                                    flight_progress_at_speed_change[flight.id] = (flight.progress_percent / 100.0, departure_time)
+                                
+                                # Get stored progress and time
+                                stored_progress, last_update_time = flight_progress_at_speed_change[flight.id]
+                                time_since_last_update = current_time - last_update_time
+                                
+                                # Calculate incremental progress at current speed
+                                incremental_progress = (time_since_last_update * time_speed) / flight_duration
+                                progress = min(max(stored_progress + incremental_progress, 0), 1)
+                                
+                                # Update stored progress for next calculation
+                                flight_progress_at_speed_change[flight.id] = (progress, current_time)
+                                
+                                # DEBUG: Log progress calculation
+                                print(f"🔍 Flight {flight.flight_number}: stored={stored_progress:.3f}, time_delta={time_since_last_update:.1f}s, incremental={incremental_progress:.3f}, final={progress:.3f}, speed={time_speed}x")
                                 
                                 # Calculate current position using the same curve logic
                                 current_lat, current_lon = calculate_curved_position(
@@ -1393,6 +1401,9 @@ def broadcast_aircraft_updates():
                                 if progress >= 1.0:
                                     print(f"🎯 Flight {flight.flight_number} reached destination! Queueing for completion...")
                                     completed_flights_queue.add(flight.id)
+                                    # Clean up speed change tracking for completed flight
+                                    if flight.id in flight_progress_at_speed_change:
+                                        del flight_progress_at_speed_change[flight.id]
                                     continue  # Skip further processing for completed flights
                                 
                                 # Update flight progress (only for in-progress flights)

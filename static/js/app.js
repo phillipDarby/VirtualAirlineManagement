@@ -2215,16 +2215,18 @@ class AircraftTracker {
                 aircraftSelect.appendChild(option);
             });
             
-            // Populate routes dropdown
+            // Populate routes dropdown (if it exists)
             const routeSelect = document.getElementById('route-select');
-            routeSelect.innerHTML = '<option value="">Select Route</option>';
-            
-            routes.forEach(route => {
-                const option = document.createElement('option');
-                option.value = route.id;
-                option.textContent = `${route.departure_airport} → ${route.arrival_airport} (${route.distance_nm} nm)`;
-                routeSelect.appendChild(option);
-            });
+            if (routeSelect) {
+                routeSelect.innerHTML = '<option value="">Select Route</option>';
+                
+                routes.forEach(route => {
+                    const option = document.createElement('option');
+                    option.value = route.id;
+                    option.textContent = `${route.departure_airport} → ${route.arrival_airport} (${route.distance_nm} nm)`;
+                    routeSelect.appendChild(option);
+                });
+            }
             
             // Display existing route assignments (using both fleet and owned aircraft for lookup)
             // Combine fleet and owned aircraft for better lookup
@@ -2634,6 +2636,10 @@ class AircraftTracker {
         
         // Show analysis when route is selected
         const showAnalysis = async () => {
+            if (!routeSelect || !frequencyInput || !fareInput || !analysisDiv) {
+                return; // Skip if elements don't exist
+            }
+            
             const routeId = routeSelect.value;
             const frequency = parseInt(frequencyInput.value) || 7;
             const economyFare = parseInt(fareInput.value) || 250;
@@ -2685,16 +2691,24 @@ class AircraftTracker {
             }
         };
         
-        // Add event listeners
-        routeSelect.addEventListener('change', showAnalysis);
-        frequencyInput.addEventListener('input', showAnalysis);
-        fareInput.addEventListener('input', showAnalysis);
+        // Add event listeners (only if elements exist)
+        if (routeSelect) {
+            routeSelect.addEventListener('change', showAnalysis);
+        }
+        if (frequencyInput) {
+            frequencyInput.addEventListener('input', showAnalysis);
+        }
+        if (fareInput) {
+            fareInput.addEventListener('input', showAnalysis);
+        }
         
         // Handle route assignment (prevent multiple event listeners)
-        assignButton.removeEventListener('click', this.assignRoute);
-        assignButton.addEventListener('click', () => {
-            this.assignRoute();
-        });
+        if (assignButton) {
+            assignButton.removeEventListener('click', this.assignRoute);
+            assignButton.addEventListener('click', () => {
+                this.assignRoute();
+            });
+        }
         
         // Handle aircraft sync
         const syncButton = document.getElementById('sync-aircraft');
