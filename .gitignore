@@ -188,3 +188,6 @@ userdata.db
 userdata.db-journal
 airline_game.db
 config.ini
+
+# Claude Code local configuration
+.claude/settings.local.json
