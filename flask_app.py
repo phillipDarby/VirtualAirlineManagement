@@ -1044,17 +1044,16 @@ def api_economics():
     """Get financial overview and economics data"""
     try:
         assignments = load_assignments()
-        aircraft = load_aircraft()
         
-        # Include enhanced aircraft in fleet count
-        enhanced_aircraft_count = 0
+        # Use enhanced aircraft as primary fleet count (legacy aircraft no longer used)
+        fleet_size = 0
         try:
             if enhanced_aircraft_manager:
                 enhanced_aircraft = enhanced_aircraft_manager.get_all_aircraft()
-                enhanced_aircraft_count = len(enhanced_aircraft)
+                fleet_size = len(enhanced_aircraft)
         except Exception as e:
             print(f"Error loading enhanced aircraft count: {e}")
-            enhanced_aircraft_count = 0
+            fleet_size = 0
         
         # Calculate cash balance
         try:
@@ -1202,7 +1201,7 @@ def api_economics():
             'roi': roi,
             'cost_breakdown': cost_breakdown,
             'route_performance': route_performance,
-            'fleet_size': len(aircraft) + enhanced_aircraft_count,
+            'fleet_size': fleet_size,
             'bankruptcy': bankruptcy
         })
         
