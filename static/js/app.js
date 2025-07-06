@@ -955,7 +955,13 @@ class AircraftTracker {
         } else if (tabName === 'routes') {
             this.loadRoutesData();
         } else if (tabName === 'fleet') {
-            this.loadFleetData();
+            // Use enhanced aircraft management system
+            if (window.enhancedAircraftManager) {
+                window.enhancedAircraftManager.loadEnhancedFleet();
+            } else {
+                // Fallback to legacy system if enhanced not available
+                this.loadFleetData();
+            }
         } else if (tabName === 'economics') {
             this.loadEconomics();
             // Ensure flight history is set up when economics tab is opened
