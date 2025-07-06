@@ -4835,15 +4835,23 @@ class AircraftTracker {
     }
     
     setupFlightHistoryPnL() {
+        console.log('📊 Setting up flight history P&L...');
+        
         const refreshButton = document.getElementById('refresh-flight-history');
+        console.log('📊 Refresh button found:', !!refreshButton);
         if (refreshButton) {
-            refreshButton.addEventListener('click', () => this.loadFlightHistory());
+            refreshButton.addEventListener('click', () => {
+                console.log('📊 Refresh P&L button clicked');
+                this.loadFlightHistory();
+            });
         }
         
         // Load flight history when Economics tab is opened
         const economicsTab = document.querySelector('[data-tab="economics"]');
+        console.log('📊 Economics tab found:', !!economicsTab);
         if (economicsTab) {
             economicsTab.addEventListener('click', () => {
+                console.log('📊 Economics tab clicked');
                 setTimeout(() => this.loadFlightHistory(), 100);
             });
         }
