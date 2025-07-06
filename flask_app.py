@@ -1055,17 +1055,19 @@ def api_economics():
             print(f"Error loading enhanced aircraft count: {e}")
             fleet_size = 0
         
-        # Calculate cash balance
+        # Calculate cash balance from enhanced system (convert to millions for display)
         try:
-            cash_balance = aircraft_marketplace.get_current_cash_balance()
+            player_profile = enhanced_aircraft_manager.get_player_profile()
+            cash_balance = (player_profile.cash_balance / 1000000) if player_profile else 100.0
         except:
             cash_balance = 100.0
         
-        # Calculate fleet value from owned aircraft
+        # Calculate fleet value from enhanced aircraft
         fleet_value = 0
         try:
-            owned_aircraft = aircraft_marketplace.get_owned_aircraft()
-            fleet_value = sum(aircraft.current_value for aircraft in owned_aircraft)
+            if enhanced_aircraft_manager:
+                enhanced_aircraft = enhanced_aircraft_manager.get_all_aircraft()
+                fleet_value = sum(aircraft.current_value for aircraft in enhanced_aircraft)
         except:
             fleet_value = 0
         
