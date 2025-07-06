@@ -1043,7 +1043,8 @@ def api_set_time_speed():
 def api_economics():
     """Get financial overview and economics data"""
     try:
-        assignments = load_assignments()
+        # Enhanced aircraft system doesn't use legacy assignments for basic economics
+        assignments = []
         
         # Use enhanced aircraft as primary fleet count (legacy aircraft no longer used)
         fleet_size = 0
@@ -1131,16 +1132,8 @@ def api_economics():
                 cost_breakdown['maintenance'] += costs.get('maintenance', 0)
                 cost_breakdown['airport_fees'] += costs.get('airport_fees', 0)
                 
-                # Get aircraft info for display
+                # Get aircraft info for display (enhanced system)
                 assigned_aircraft = None
-                assignment_aircraft_id = assignment.get('aircraft_id')
-                
-                for ac in aircraft:
-                    # Handle potential string/integer mismatch
-                    aircraft_id = ac.get('id')
-                    if str(aircraft_id) == str(assignment_aircraft_id):
-                        assigned_aircraft = ac
-                        break
                 
                 # Extract aircraft type from available fields
                 if assigned_aircraft:
