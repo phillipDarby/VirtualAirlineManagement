@@ -50,7 +50,9 @@
       "Bash(git push:*)",
       "Bash(apt:*)",
       "Bash(apt install:*)",
-      "Bash(awk:*)"
+      "Bash(awk:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)"
     ],
     "deny": []
   }

@@ -18,10 +18,17 @@ import os
 # Add path for imports
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+# Global flag to prevent database access during reset
+is_resetting = False
+
+# Queue for flights pending completion (to avoid database conflicts)
+completed_flights_queue = set()
+
 # Import route management for load factor calculations
 from modules.route_management import RouteEconomics
 from modules.aircraft_marketplace import AircraftMarketplace, AircraftCategory, FinancingType
 from modules.ai_competition import AICompetitionManager
+from modules.enhanced_aircraft_manager import EnhancedAircraftManager, AircraftState, FlightStatus
 from core.config_manager import ConfigManager
 
 app = Flask(__name__)
@@ -42,6 +49,19 @@ def initialize_database_if_needed():
         from scripts.initial_setup import main as setup_main
         setup_main()
         print("✅ Database initialized successfully!")
+        
+        # Apply enhanced aircraft schema
+        try:
+            from scripts.enhanced_aircraft_schema import create_enhanced_aircraft_schema, migrate_existing_data
+            print("🔧 Applying enhanced aircraft schema...")
+            if create_enhanced_aircraft_schema(db_path):
+                migrate_existing_data(db_path)
+                print("✅ Enhanced aircraft schema applied successfully!")
+            else:
+                print("⚠️ Enhanced aircraft schema application failed")
+        except Exception as e:
+            print(f"⚠️ Could not apply enhanced aircraft schema: {e}")
+            print("   Enhanced aircraft management features may not be available")
     
     return db_path
 
@@ -50,6 +70,7 @@ db_path = initialize_database_if_needed()
 route_economics = RouteEconomics(db_path)
 aircraft_marketplace = AircraftMarketplace(db_path)
 ai_competition = AICompetitionManager(db_path)
+enhanced_aircraft_manager = EnhancedAircraftManager(db_path)
 
 # Time speed multiplier (global setting)
 time_speed = 1.0
@@ -166,6 +187,11 @@ def calculate_curved_position(lat1, lon1, lat2, lon2, progress):
 
 def load_assignments():
     """Load current route assignments for existing aircraft"""
+    global is_resetting
+    # Skip loading if database is being reset
+    if is_resetting:
+        return []
+    
     try:
         with sqlite3.connect(db_path) as conn:
             # Try to load assignments with modern owned_aircraft table first
@@ -487,7 +513,7 @@ def api_assignments():
 @app.route('/api/airports')
 def api_airports():
     """Get airport data"""
-    return jsonify(AIRPORTS)
+    return jsonify({'success': True, 'airports': AIRPORTS})
 
 @app.route('/api/marketplace')
 def api_marketplace():
@@ -600,7 +626,21 @@ def api_purchase():
         print(f"💰 Purchase result: success={success}, message='{message}'")
         
         aircraft_data = None
-        if owned:
+        if owned and success:
+            # Get player's base airport
+            player_profile = enhanced_aircraft_manager.get_player_profile()
+            base_airport = player_profile.base_airport if player_profile else "KJFK"
+            
+            print(f"🏠 Player base airport: {base_airport}")
+            
+            # Update aircraft location to base airport in owned_aircraft table
+            enhanced_aircraft_manager.update_owned_aircraft_location(owned.id, base_airport)
+            print(f"📍 Updated aircraft location to {base_airport}")
+            
+            # Add aircraft to enhanced aircraft management system
+            enhanced_aircraft_manager.add_aircraft_from_owned(owned.id, base_airport)
+            print(f"✅ Added aircraft to enhanced management system")
+            
             aircraft_data = {
                 'id': owned.id,
                 'model': owned.spec.model,
@@ -610,7 +650,7 @@ def api_purchase():
                 'current_value': owned.current_value,
                 'financing_type': owned.financing_type.value,
                 'monthly_payment': owned.monthly_payment,
-                'location': owned.location
+                'location': base_airport  # Show updated location
             }
         
         return jsonify({
@@ -1006,6 +1046,16 @@ def api_economics():
         assignments = load_assignments()
         aircraft = load_aircraft()
         
+        # Include enhanced aircraft in fleet count
+        enhanced_aircraft_count = 0
+        try:
+            if enhanced_aircraft_manager:
+                enhanced_aircraft = enhanced_aircraft_manager.get_all_aircraft()
+                enhanced_aircraft_count = len(enhanced_aircraft)
+        except Exception as e:
+            print(f"Error loading enhanced aircraft count: {e}")
+            enhanced_aircraft_count = 0
+        
         # Calculate cash balance
         try:
             cash_balance = aircraft_marketplace.get_current_cash_balance()
@@ -1152,7 +1202,7 @@ def api_economics():
             'roi': roi,
             'cost_breakdown': cost_breakdown,
             'route_performance': route_performance,
-            'fleet_size': len(aircraft),
+            'fleet_size': len(aircraft) + enhanced_aircraft_count,
             'bankruptcy': bankruptcy
         })
         
@@ -1202,96 +1252,236 @@ def handle_disconnect():
 
 def broadcast_aircraft_updates():
     """Background thread to broadcast aircraft position updates"""
+    global is_resetting
     last_financial_update = time.time()
     financial_update_interval = 30.0  # Update finances every 30 seconds (game time)
     
     while True:
         try:
-            assignments = load_assignments()
-            active_flights = generate_active_flights(assignments, time_speed)
+            # Skip update if database is being reset
+            if is_resetting:
+                time.sleep(1)
+                continue
+            # Only use enhanced aircraft system - no more legacy flights
+            active_flights = []
+            
+            # Get enhanced aircraft (both parked and flying)
+            parked_aircraft = []
+            enhanced_flights = []
+            try:
+                if enhanced_aircraft_manager:
+                    enhanced_aircraft = enhanced_aircraft_manager.get_all_aircraft()
+                    enhanced_active_flights = enhanced_aircraft_manager.get_active_flights()
+                    # Enhanced system status
+                    
+                    for aircraft in enhanced_aircraft:
+                        # Calculate fuel percentage
+                        fuel_percent = (aircraft.fuel_gallons / aircraft.fuel_capacity * 100) if aircraft.fuel_capacity > 0 else 0
+                        
+                        if aircraft.state == 'parked':
+                            parked_aircraft.append({
+                                'id': aircraft.id,
+                                'registration': aircraft.registration,
+                                'model': aircraft.model,
+                                'manufacturer': aircraft.manufacturer,
+                                'location': aircraft.current_airport,
+                                'state': aircraft.state,
+                                'fuel_percent': fuel_percent,
+                                'condition_percent': aircraft.condition_percent,
+                                'passengers': aircraft.current_passengers
+                            })
+                    
+                    # Process completed flights first (when database is less busy)
+                    global completed_flights_queue
+                    if completed_flights_queue:
+                        flights_to_complete = list(completed_flights_queue)
+                        completed_flights_queue.clear()
+                        
+                        for flight_id in flights_to_complete:
+                            try:
+                                print(f"🛬 Processing queued completion for flight {flight_id}")
+                                enhanced_aircraft_manager._complete_flight(flight_id)
+                                print(f"✅ Successfully completed queued flight {flight_id}")
+                            except Exception as e:
+                                print(f"⚠️ Failed to complete queued flight {flight_id}: {e}")
+                                # Re-queue for next attempt
+                                completed_flights_queue.add(flight_id)
+                    
+                    # Process enhanced active flights and calculate positions
+                    for flight in enhanced_active_flights:
+                        try:
+                            # Skip flights that are queued for completion
+                            if flight.id in completed_flights_queue:
+                                continue
+                            # Get aircraft details for this flight
+                            flight_aircraft = None
+                            for aircraft in enhanced_aircraft:
+                                if aircraft.id == flight.aircraft_id:
+                                    flight_aircraft = aircraft
+                                    break
+                            
+                            if not flight_aircraft:
+                                continue  # Skip if aircraft not found
+                                
+                            # Load airport coordinates
+                            airports = load_airports()
+                            if flight.origin_airport in airports and flight.destination_airport in airports:
+                                origin_coords = airports[flight.origin_airport]
+                                dest_coords = airports[flight.destination_airport]
+                                
+                                # Calculate flight duration and progress with time acceleration
+                                # Use actual_departure if available, otherwise scheduled_departure
+                                departure_time_str = flight.actual_departure or flight.scheduled_departure
+                                departure_time = datetime.fromisoformat(departure_time_str).timestamp()
+                                arrival_time = datetime.fromisoformat(flight.estimated_arrival).timestamp()
+                                current_time = time.time()
+                                flight_duration = arrival_time - departure_time
+                                
+                                # Apply time speed acceleration to elapsed time
+                                real_elapsed_time = current_time - departure_time
+                                accelerated_elapsed_time = real_elapsed_time * time_speed
+                                progress = min(max(accelerated_elapsed_time / flight_duration, 0), 1) if flight_duration > 0 else 0
+                                
+                                # Calculate current position using the same curve logic
+                                current_lat, current_lon = calculate_curved_position(
+                                    origin_coords['lat'], origin_coords['lon'],
+                                    dest_coords['lat'], dest_coords['lon'],
+                                    progress
+                                )
+                                
+                                # Check if flight should be completed and queue it
+                                if progress >= 1.0:
+                                    print(f"🎯 Flight {flight.flight_number} reached destination! Queueing for completion...")
+                                    completed_flights_queue.add(flight.id)
+                                    continue  # Skip further processing for completed flights
+                                
+                                # Update flight progress (only for in-progress flights)
+                                try:
+                                    enhanced_aircraft_manager.update_flight_progress(
+                                        flight.id, progress * 100, current_lat, current_lon
+                                    )
+                                except Exception as database_error:
+                                    # If database is locked, skip this update but continue processing for display
+                                    if "database is locked" in str(database_error).lower():
+                                        print(f"⚠️ Database busy, skipping progress update for flight {flight.flight_number}")
+                                    else:
+                                        print(f"⚠️ Error updating flight progress for {flight.flight_number}: {database_error}")
+                                        continue
+                                
+                                # Calculate fuel percentage
+                                fuel_percent = (flight_aircraft.fuel_gallons / flight_aircraft.fuel_capacity * 100) if flight_aircraft.fuel_capacity > 0 else 0
+                                
+                                # Calculate flight status and color based on progress
+                                if progress < 0.05:  # First 5% of flight
+                                    flight_status = 'departing'
+                                    marker_color = 'green'
+                                elif progress > 0.95:  # Last 5% of flight
+                                    flight_status = 'arriving'
+                                    marker_color = 'orange'
+                                else:  # Middle 90% of flight
+                                    flight_status = 'en_route'
+                                    marker_color = 'red'
+                                
+                                # Flight status calculation (debug on high speeds only)
+                                if time_speed >= 10:
+                                    print(f"🔍 Flight {flight.flight_number}: speed={time_speed}x → progress={progress*100:.1f}% → status={flight_status}")
+                                
+                                # Calculate realistic flight parameters
+                                ground_speed = flight_aircraft.cruise_speed or 454  # Default A321 cruise speed
+                                altitude = 35000  # Standard cruise altitude
+                                
+                                # Add to enhanced flights list for broadcast (using same format as legacy flights)
+                                flight_data = {
+                                    'id': flight.id,  # Remove prefix - unified system
+                                    'flight_number': flight.flight_number,
+                                    'aircraft_id': flight.aircraft_id,
+                                    'registration': flight_aircraft.registration,
+                                    'model': flight_aircraft.model,
+                                    'name': f"{flight_aircraft.registration} ({flight_aircraft.model})",
+                                    'route': f"{flight.origin_airport} → {flight.destination_airport}",  # Frontend expects this
+                                    'departure_airport': flight.origin_airport,
+                                    'arrival_airport': flight.destination_airport,
+                                    'lat': current_lat,
+                                    'lon': current_lon,
+                                    'progress': progress * 100,  # Frontend expects percentage
+                                    'status': flight_status,  # departing/en_route/arriving
+                                    'color': marker_color,  # Use legend colors
+                                    'ground_speed': ground_speed,
+                                    'altitude': altitude,
+                                    'fuel_percent': fuel_percent,
+                                    'passengers_on_flight': flight.passengers_boarded,
+                                    'load_factor_percent': (flight.passengers_boarded / flight_aircraft.passenger_capacity * 100) if flight_aircraft.passenger_capacity > 0 else 0,
+                                    'ticket_price': flight.ticket_price
+                                }
+                                enhanced_flights.append(flight_data)
+                        except Exception as flight_error:
+                            print(f"⚠️ Error processing enhanced flight {flight.id}: {flight_error}")
+                            
+            except Exception as e:
+                print(f"⚠️ Error loading enhanced aircraft: {e}")
+                # Continue without enhanced aircraft data to prevent crashes
+            
+            # Use only enhanced flights - unified system
+            all_flights = enhanced_flights
+            # Broadcasting flight updates
             
             # Broadcast to all connected clients
             socketio.emit('aircraft_update', {
-                'flights': active_flights,
+                'flights': all_flights,
+                'parked_aircraft': parked_aircraft,
                 'timestamp': datetime.now().isoformat(),
                 'time_speed': time_speed
             })
             
-            # Periodic financial updates (less frequent than aircraft updates)
+            # Periodic financial updates (simplified for enhanced aircraft system)
             current_time = time.time()
             if current_time - last_financial_update >= (financial_update_interval / max(time_speed, 1)):
                 try:
-                    # Process financial updates inline
-                    total_monthly_revenue = 0
-                    total_monthly_costs = 0
+                    # Enhanced aircraft financial updates based on active flights
+                    total_revenue = 0
+                    total_costs = 0
                     
-                    print(f"💰 Processing financial update for {len(assignments)} assignments at {time_speed}x speed")
+                    # Calculate revenue from enhanced flights
+                    for flight_data in enhanced_flights:
+                        if 'ticket_price' in flight_data and 'passengers_on_flight' in flight_data:
+                            flight_revenue = flight_data['ticket_price'] * flight_data['passengers_on_flight']
+                            # Scale revenue based on flight progress and time
+                            progress_increment = (flight_data.get('progress', 0) / 100) * 0.1  # Small incremental revenue
+                            total_revenue += flight_revenue * progress_increment * time_speed
                     
-                    for assignment in assignments:
-                        try:
-                            # Get aircraft capacity for calculations
-                            aircraft_capacity = 150  # Default
-                            try:
-                                with sqlite3.connect(db_path) as conn:
-                                    cursor = conn.execute("""
-                                        SELECT capacity FROM aircraft_specs 
-                                        WHERE id = (SELECT aircraft_spec_id FROM fleet WHERE id = ?)
-                                    """, (assignment['aircraft_id'],))
-                                    result = cursor.fetchone()
-                                    if result:
-                                        aircraft_capacity = result[0]
-                            except:
-                                pass
-                            
-                            # Calculate route profitability
-                            route_profit = route_economics.calculate_route_profitability(
-                                route_id=assignment['route_id'],
-                                aircraft_spec={'passenger_capacity': aircraft_capacity, 'cruise_speed': 470, 'fuel_burn_per_hour': 800, 'crew_required': 2},
-                                frequency_weekly=assignment['frequency_weekly'],
-                                fare_economy=assignment['fare_economy'],
-                                fare_business=assignment.get('fare_business', 0)
-                            )
-                            
-                            if route_profit:
-                                total_monthly_revenue += route_profit.get('monthly_revenue', 0)
-                                total_monthly_costs += route_profit.get('monthly_costs', 0)
-                                
-                        except Exception as ae:
-                            print(f"Error calculating profits for assignment {assignment['aircraft_id']}: {ae}")
+                    # Calculate operational costs (simplified)
+                    num_aircraft = len(enhanced_flights)
+                    if num_aircraft > 0:
+                        operational_costs_per_aircraft = 500  # $500 per aircraft per update period
+                        total_costs = num_aircraft * operational_costs_per_aircraft * time_speed
                     
-                    # Calculate time-adjusted amounts based on update frequency and speed
-                    # 30 second updates at 1x speed = 1/120th of a month (30 days = 2592000 seconds)
-                    time_fraction = (30.0 / 2592000.0) * time_speed  # Fraction of a month this update represents
+                    net_change = total_revenue - total_costs
                     
-                    revenue_increment = total_monthly_revenue * time_fraction
-                    cost_increment = total_monthly_costs * time_fraction
-                    net_change = revenue_increment - cost_increment
-                    
-                    if abs(net_change) > 0.01:  # Only update if change is significant (> $0.01)
+                    if abs(net_change) > 0.01:  # Only update if change is significant
                         # Update cash balance in database
-                        aircraft_marketplace.update_cash_balance(net_change, f"Route operations: +${revenue_increment:.2f} revenue, -${cost_increment:.2f} costs")
+                        aircraft_marketplace.update_cash_balance(net_change, f"Flight operations: +${total_revenue:.2f} revenue, -${total_costs:.2f} costs")
                         
-                        print(f"💰 Financial Update: +${revenue_increment:.2f} revenue, -${cost_increment:.2f} costs, net: ${net_change:+.2f}")
+                        print(f"💰 Enhanced Financial Update: +${total_revenue:.2f} revenue, -${total_costs:.2f} costs, net: ${net_change:+.2f}")
                         
                         # Broadcast financial update to clients
                         socketio.emit('financial_update', {
-                            'revenue_increment': revenue_increment,
-                            'cost_increment': cost_increment,
+                            'revenue_increment': total_revenue,
+                            'cost_increment': total_costs,
                             'net_change': net_change,
                             'timestamp': datetime.now().isoformat()
                         })
                     
                     last_financial_update = current_time
                 except Exception as fe:
-                    print(f"Error in financial update: {fe}")
+                    print(f"Error in enhanced financial update: {fe}")
             
-            # Balanced update frequency - fast but not overwhelming
+            # Balanced update frequency - reduce database contention at high speeds
             if time_speed <= 10:
                 update_interval = 1.0  # 1 second for normal speeds
             elif time_speed <= 50:
-                update_interval = 0.5  # 0.5 seconds for high speeds  
+                update_interval = 1.0  # Slower updates for high speeds to reduce DB conflicts
             else:
-                update_interval = 0.2  # 0.2 seconds for ludicrous speeds
+                update_interval = 1.5  # Even slower for ludicrous speeds
             time.sleep(update_interval)
             
         except Exception as e:
@@ -1524,10 +1714,13 @@ def api_test_simple():
 @app.route('/api/reset_game', methods=['POST'])
 def reset_game():
     """Reset the entire game to initial state by deleting and recreating the database"""
-    global db_path, route_economics, aircraft_marketplace, ai_competition, AIRPORTS
+    global db_path, route_economics, aircraft_marketplace, ai_competition, AIRPORTS, is_resetting, enhanced_aircraft_manager
     
     try:
         print("🔄 Resetting game database...")
+        
+        # Set reset flag to prevent background thread database access
+        is_resetting = True
         
         import os
         import subprocess
@@ -1564,13 +1757,31 @@ def reset_game():
             if result.returncode == 0:
                 print("✅ Database reset successfully")
                 
+                # IMPORTANT: Apply enhanced aircraft schema after initial setup
+                enhanced_schema_script = os.path.join(project_dir, 'scripts', 'enhanced_aircraft_schema.py')
+                if os.path.exists(enhanced_schema_script):
+                    print("🔧 Applying enhanced aircraft schema...")
+                    result_enhanced = subprocess.run([sys.executable, enhanced_schema_script, db_path], 
+                                                   capture_output=True, text=True, cwd=project_dir)
+                    
+                    if result_enhanced.returncode == 0:
+                        print("✅ Enhanced aircraft schema applied successfully")
+                    else:
+                        print(f"⚠️ Enhanced schema failed: {result_enhanced.stderr}")
+                else:
+                    print("⚠️ Enhanced aircraft schema script not found")
+                
                 # IMPORTANT: Reinitialize global objects with new database
                 db_path = initialize_database_if_needed()
                 route_economics = RouteEconomics(db_path)
                 aircraft_marketplace = AircraftMarketplace(db_path)
                 ai_competition = AICompetitionManager(db_path)
+                enhanced_aircraft_manager = EnhancedAircraftManager(db_path)
                 AIRPORTS = load_airports()
                 print("🔄 Global objects refreshed with new database")
+                
+                # Clear reset flag to resume normal operations
+                is_resetting = False
                 
                 # Trigger a global refresh of all connected clients
                 socketio.emit('game_reset', {
@@ -1585,12 +1796,14 @@ def reset_game():
                 })
             else:
                 print(f"❌ Setup script failed: {result.stderr}")
+                is_resetting = False  # Clear flag on error
                 return jsonify({
                     'success': False,
                     'message': f'Failed to reset database: {result.stderr}'
                 }), 500
         else:
             print(f"❌ Setup script not found at: {setup_script}")
+            is_resetting = False  # Clear flag on error
             return jsonify({
                 'success': False,
                 'message': 'Setup script not found'
@@ -1598,10 +1811,340 @@ def reset_game():
             
     except Exception as e:
         print(f"❌ Reset game error: {e}")
+        is_resetting = False  # Clear flag on error
         return jsonify({
             'success': False,
             'message': f'Failed to reset game: {str(e)}'
         }), 500
+
+# =============================================================================
+# ENHANCED AIRCRAFT MANAGEMENT API ENDPOINTS
+# =============================================================================
+
+@app.route('/api/player_profile')
+def api_player_profile():
+    """Get player profile including base airport"""
+    try:
+        profile = enhanced_aircraft_manager.get_player_profile()
+        if profile:
+            return jsonify({
+                'success': True,
+                'profile': {
+                    'airline_name': profile.airline_name,
+                    'base_airport': profile.base_airport,
+                    'base_airport_cost': profile.base_airport_cost,
+                    'cash_balance': profile.cash_balance,
+                    'total_aircraft': profile.total_aircraft,
+                    'total_routes': profile.total_routes,
+                    'reputation_score': profile.reputation_score
+                }
+            })
+        else:
+            return jsonify({'success': False, 'message': 'Player profile not found'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/base_airports')
+def api_base_airports():
+    """Get available base airports and their costs"""
+    try:
+        airports = enhanced_aircraft_manager.get_base_airport_costs()
+        return jsonify({'success': True, 'airports': airports})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/change_base_airport', methods=['POST'])
+def api_change_base_airport():
+    """Change player's base airport"""
+    try:
+        data = request.get_json()
+        new_airport = data.get('airport_code')
+        
+        if not new_airport:
+            return jsonify({'success': False, 'message': 'Airport code required'})
+        
+        success = enhanced_aircraft_manager.update_base_airport(new_airport)
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': f'Base airport changed to {new_airport}'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Failed to change base airport'
+            })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/sync_owned_aircraft', methods=['POST'])
+def api_sync_owned_aircraft():
+    """Sync owned_aircraft to enhanced aircraft table"""
+    try:
+        # Re-run the migration to sync any new aircraft
+        from scripts.enhanced_aircraft_schema import migrate_existing_data
+        migrate_existing_data(db_path)
+        
+        return jsonify({
+            'success': True,
+            'message': 'Aircraft synchronized successfully'
+        })
+    except Exception as e:
+        print(f"Error syncing aircraft: {e}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/enhanced_aircraft')
+def api_enhanced_aircraft():
+    """Get all aircraft with enhanced data"""
+    try:
+        aircraft_list = enhanced_aircraft_manager.get_all_aircraft()
+        aircraft_data = []
+        
+        for aircraft in aircraft_list:
+            aircraft_data.append({
+                'id': aircraft.id,
+                'registration': aircraft.registration,
+                'model': aircraft.model,
+                'manufacturer': aircraft.manufacturer,
+                'state': aircraft.state,
+                'current_airport': aircraft.current_airport,
+                'fuel_gallons': aircraft.fuel_gallons,
+                'fuel_capacity': aircraft.fuel_capacity,
+                'fuel_percent': round((aircraft.fuel_gallons / aircraft.fuel_capacity) * 100, 1),
+                'condition_percent': aircraft.condition_percent,
+                'current_passengers': aircraft.current_passengers,
+                'passenger_capacity': aircraft.passenger_capacity,
+                'current_value': aircraft.current_value,
+                'financing_type': aircraft.financing_type,
+                'monthly_payment': aircraft.monthly_payment,
+                'current_flight_id': aircraft.current_flight_id
+            })
+        
+        return jsonify({'success': True, 'aircraft': aircraft_data})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/aircraft_at_airport/<airport_code>')
+def api_aircraft_at_airport(airport_code):
+    """Get aircraft at specific airport"""
+    try:
+        aircraft_list = enhanced_aircraft_manager.get_aircraft_at_airport(airport_code)
+        aircraft_data = []
+        
+        for aircraft in aircraft_list:
+            aircraft_data.append({
+                'id': aircraft.id,
+                'registration': aircraft.registration,
+                'model': aircraft.model,
+                'state': aircraft.state,
+                'fuel_percent': round((aircraft.fuel_gallons / aircraft.fuel_capacity) * 100, 1),
+                'condition_percent': aircraft.condition_percent,
+                'passenger_capacity': aircraft.passenger_capacity
+            })
+        
+        return jsonify({'success': True, 'aircraft': aircraft_data})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/create_flight', methods=['POST'])
+def api_create_flight():
+    """Create a new flight"""
+    try:
+        data = request.get_json()
+        aircraft_id = data.get('aircraft_id')
+        origin = data.get('origin')
+        destination = data.get('destination')
+        passengers = data.get('passengers', 0)
+        ticket_price = data.get('ticket_price', 200.0)
+        
+        if not all([aircraft_id, origin, destination]):
+            return jsonify({
+                'success': False,
+                'message': 'Aircraft ID, origin, and destination are required'
+            })
+        
+        flight_id = enhanced_aircraft_manager.create_flight(
+            aircraft_id, origin, destination, passengers, ticket_price
+        )
+        
+        if flight_id:
+            return jsonify({
+                'success': True,
+                'flight_id': flight_id,
+                'message': 'Flight created successfully'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Failed to create flight (check aircraft state, range, fuel)'
+            })
+    except Exception as e:
+        print(f"Create flight API error: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/start_flight', methods=['POST'])
+def api_start_flight():
+    """Start a scheduled flight"""
+    try:
+        data = request.get_json()
+        flight_id = data.get('flight_id')
+        
+        if not flight_id:
+            return jsonify({'success': False, 'message': 'Flight ID required'})
+        
+        success = enhanced_aircraft_manager.start_flight(flight_id)
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': 'Flight started successfully'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Failed to start flight'
+            })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/cancel_flight', methods=['POST'])
+def api_cancel_flight():
+    """Cancel a flight"""
+    try:
+        data = request.get_json()
+        flight_id = data.get('flight_id')
+        
+        if not flight_id:
+            return jsonify({'success': False, 'message': 'Flight ID required'})
+        
+        success = enhanced_aircraft_manager.cancel_flight(flight_id)
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': 'Flight cancelled - aircraft returning to origin'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Failed to cancel flight'
+            })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/refuel_aircraft', methods=['POST'])
+def api_refuel_aircraft():
+    """Refuel aircraft"""
+    try:
+        data = request.get_json()
+        aircraft_id = data.get('aircraft_id')
+        fuel_amount = data.get('fuel_amount', 0)
+        
+        if not aircraft_id or fuel_amount <= 0:
+            return jsonify({
+                'success': False,
+                'message': 'Aircraft ID and positive fuel amount required'
+            })
+        
+        success = enhanced_aircraft_manager.refuel_aircraft(aircraft_id, fuel_amount)
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': f'Aircraft refueled with {fuel_amount} gallons'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Failed to refuel aircraft'
+            })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/aircraft_selling_price/<aircraft_id>/<airport_code>')
+def api_aircraft_selling_price(aircraft_id, airport_code):
+    """Get aircraft selling price at specific airport"""
+    try:
+        price = enhanced_aircraft_manager.get_aircraft_selling_price(aircraft_id, airport_code)
+        return jsonify({
+            'success': True,
+            'selling_price': price,
+            'airport_code': airport_code
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/enhanced_sell_aircraft', methods=['POST'])
+def api_enhanced_sell_aircraft():
+    """Sell aircraft at current location"""
+    try:
+        data = request.get_json()
+        aircraft_id = data.get('aircraft_id')
+        
+        if not aircraft_id:
+            return jsonify({'success': False, 'message': 'Aircraft ID required'})
+        
+        # Get selling price first
+        aircraft = enhanced_aircraft_manager.get_aircraft_by_id(aircraft_id)
+        if not aircraft:
+            return jsonify({'success': False, 'message': 'Aircraft not found'})
+        
+        selling_price = enhanced_aircraft_manager.get_aircraft_selling_price(
+            aircraft_id, aircraft.current_airport
+        )
+        
+        success = enhanced_aircraft_manager.sell_aircraft(aircraft_id)
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': f'Aircraft sold for ${selling_price:,.0f}',
+                'selling_price': selling_price
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Failed to sell aircraft (must be parked)'
+            })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/active_flights')
+def api_active_flights():
+    """Get all active flights"""
+    try:
+        flights = enhanced_aircraft_manager.get_active_flights()
+        flight_data = []
+        
+        for flight in flights:
+            flight_data.append({
+                'id': flight.id,
+                'aircraft_id': flight.aircraft_id,
+                'flight_number': flight.flight_number,
+                'origin': flight.origin_airport,
+                'destination': flight.destination_airport,
+                'progress_percent': flight.progress_percent,
+                'current_latitude': flight.current_latitude,
+                'current_longitude': flight.current_longitude,
+                'passengers': flight.passengers_boarded,
+                'estimated_arrival': flight.estimated_arrival
+            })
+        
+        return jsonify({'success': True, 'flights': flight_data})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/fleet_summary')
+def api_fleet_summary():
+    """Get fleet summary statistics"""
+    try:
+        summary = enhanced_aircraft_manager.get_fleet_summary()
+        return jsonify({'success': True, 'summary': summary})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 if __name__ == '__main__':
     # Start background thread for aircraft updates

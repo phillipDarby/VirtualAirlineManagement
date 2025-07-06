@@ -185,5 +185,6 @@ VirtualAirlineManagement.code-workspace
 # Game database files - user data should not be tracked
 *.db
 userdata.db
+userdata.db-journal
 airline_game.db
 config.ini

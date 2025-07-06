@@ -421,78 +421,110 @@
 
                         <!-- Routes Tab -->
                         <div id="routes-tab" class="tab-content">
-                            <h4><i class="fas fa-route"></i> Route Assignment</h4>
+                            <h4><i class="fas fa-route"></i> Manual Flight Control</h4>
                             
-                            <!-- Aircraft Sync Button -->
-                            <div class="sync-section">
-                                <button id="sync-aircraft" class="btn btn-primary">
-                                    <i class="fas fa-sync"></i> Sync Aircraft Fleet
-                                </button>
-                                <p class="sync-info">Sync your owned aircraft to the fleet for route assignments</p>
+                            <!-- Base Airport Selection -->
+                            <div class="base-airport-section">
+                                <h5><i class="fas fa-home"></i> Base Airport</h5>
+                                <div class="base-airport-info">
+                                    <span id="current-base-airport">Loading...</span>
+                                    <button id="change-base-airport" class="btn btn-secondary btn-sm">
+                                        <i class="fas fa-edit"></i> Change
+                                    </button>
+                                </div>
+                                <div class="base-airport-cost">
+                                    Monthly Cost: $<span id="base-airport-cost">0</span>
+                                </div>
                             </div>
-                            <div class="route-assignment">
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label for="aircraft-select">Aircraft:</label>
-                                        <select id="aircraft-select">
-                                            <option value="">Select Aircraft</option>
-                                        </select>
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="route-select">Route:</label>
-                                        <select id="route-select">
-                                            <option value="">Select Route</option>
-                                        </select>
-                                    </div>
-                                </div>
+
+                            <!-- Flight Control Section -->
+                            <div class="flight-control-section">
+                                <h5><i class="fas fa-plane-departure"></i> Create Manual Flight</h5>
                                 
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label for="frequency-input">Weekly Frequency:</label>
-                                        <input type="number" id="frequency-input" min="1" max="21" value="7">
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="fare-input">Economy Fare ($):</label>
-                                        <input type="number" id="fare-input" min="50" value="250" step="10">
-                                    </div>
-                                </div>
-                                
-                                <!-- Route Analysis -->
-                                <div class="route-analysis" id="route-analysis" style="display: none;">
-                                    <h5><i class="fas fa-calculator"></i> Route Analysis</h5>
-                                    <div class="analysis-metrics">
-                                        <div class="analysis-item">
-                                            <span class="analysis-label">Monthly Revenue:</span>
-                                            <span class="analysis-value" id="analysis-revenue">$0</span>
+                                <form id="manual-flight-form" class="manual-flight-form">
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="flight-aircraft-select">Aircraft:</label>
+                                            <select id="flight-aircraft-select" required>
+                                                <option value="">Select Aircraft</option>
+                                            </select>
                                         </div>
-                                        <div class="analysis-item">
-                                            <span class="analysis-label">Monthly Costs:</span>
-                                            <span class="analysis-value" id="analysis-costs">$0</span>
-                                        </div>
-                                        <div class="analysis-item">
-                                            <span class="analysis-label">Monthly Profit:</span>
-                                            <span class="analysis-value" id="analysis-profit">$0</span>
-                                        </div>
-                                        <div class="analysis-item">
-                                            <span class="analysis-label">Profit Margin:</span>
-                                            <span class="analysis-value" id="analysis-margin">0%</span>
+                                        <div class="form-group">
+                                            <label for="flight-origin-select">Origin Airport:</label>
+                                            <select id="flight-origin-select" required>
+                                                <option value="">Select Origin</option>
+                                            </select>
                                         </div>
                                     </div>
-                                    <div class="profitability-indicator" id="profitability-indicator">
-                                        Select route to see analysis
+                                    
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="flight-destination-select">Destination Airport:</label>
+                                            <select id="flight-destination-select" required>
+                                                <option value="">Select Destination</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="flight-passengers">Passengers:</label>
+                                            <input type="number" id="flight-passengers" min="0" max="220" value="150" required>
+                                        </div>
                                     </div>
-                                </div>
-                                
-                                <button id="assign-route" class="btn btn-primary">
-                                    <i class="fas fa-link"></i> Assign Route
-                                </button>
+                                    
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="flight-ticket-price">Ticket Price ($):</label>
+                                            <input type="number" id="flight-ticket-price" min="50" max="1000" value="200" step="10" required>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Flight Analysis -->
+                                    <div class="flight-analysis" id="flight-analysis" style="display: none;">
+                                        <h6><i class="fas fa-calculator"></i> Flight Analysis</h6>
+                                        <div class="analysis-metrics">
+                                            <div class="analysis-item">
+                                                <span class="analysis-label">Distance:</span>
+                                                <span class="analysis-value" id="flight-distance">0 nm</span>
+                                            </div>
+                                            <div class="analysis-item">
+                                                <span class="analysis-label">Flight Time:</span>
+                                                <span class="analysis-value" id="flight-duration">0h 0m</span>
+                                            </div>
+                                            <div class="analysis-item">
+                                                <span class="analysis-label">Fuel Required:</span>
+                                                <span class="analysis-value" id="fuel-required">0 gal</span>
+                                            </div>
+                                            <div class="analysis-item">
+                                                <span class="analysis-label">Total Revenue:</span>
+                                                <span class="analysis-value" id="flight-revenue">$0</span>
+                                            </div>
+                                            <div class="analysis-item">
+                                                <span class="analysis-label">Estimated Profit:</span>
+                                                <span class="analysis-value" id="flight-profit">$0</span>
+                                            </div>
+                                        </div>
+                                        <div class="flight-feasibility" id="flight-feasibility">
+                                            Select aircraft and route for analysis
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="form-actions">
+                                        <button type="submit" id="create-flight-btn" class="btn btn-primary">
+                                            <i class="fas fa-plane-departure"></i> Create Flight
+                                        </button>
+                                        <button type="button" id="clear-flight-form" class="btn btn-secondary">
+                                            <i class="fas fa-times"></i> Clear
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
                             
-                            <!-- Existing Route Assignments -->
-                            <div class="existing-assignments">
-                                <h5><i class="fas fa-list"></i> Current Route Assignments</h5>
-                                <div id="assignments-list" class="assignments-list">
-                                    <div class="no-data">No route assignments yet</div>
+                            <!-- Active flights are now shown in the dedicated "Flights" tab -->
+
+                            <!-- Available Aircraft -->
+                            <div class="available-aircraft-section">
+                                <h5><i class="fas fa-plane"></i> Available Aircraft</h5>
+                                <div id="available-aircraft-list" class="available-aircraft-list">
+                                    <div class="no-data">Loading aircraft...</div>
                                 </div>
                             </div>
                         </div>
@@ -500,10 +532,30 @@
                         <!-- Fleet Tab -->
                         <div id="fleet-tab" class="tab-content">
                             <h4><i class="fas fa-list"></i> Fleet Management</h4>
+
+                            <!-- Fleet Summary -->
+                            <div class="fleet-summary">
+                                <div class="summary-item">
+                                    <i class="fas fa-plane"></i>
+                                    <span>Total Aircraft: <span id="total-aircraft">0</span></span>
+                                </div>
+                                <div class="summary-item">
+                                    <i class="fas fa-parking"></i>
+                                    <span>Parked: <span id="parked-aircraft">0</span></span>
+                                </div>
+                                <div class="summary-item">
+                                    <i class="fas fa-plane-departure"></i>
+                                    <span>Flying: <span id="flying-aircraft">0</span></span>
+                                </div>
+                                <div class="summary-item">
+                                    <i class="fas fa-gas-pump"></i>
+                                    <span>Avg Fuel: <span id="average-fuel">0%</span></span>
+                                </div>
+                            </div>
                             
                             <!-- Fleet List -->
-                            <div id="fleet-list" class="fleet-list">
-                                <div class="no-data">Loading fleet...</div>
+                            <div id="fleet-list" class="enhanced-fleet-list">
+                                <div class="no-data">Loading enhanced fleet...</div>
                             </div>
                         </div>
                     </div>
@@ -1084,6 +1136,102 @@
     <script src="https://cdn.maptiler.com/maptiler-sdk-js/v3.2.0/maptiler-sdk.umd.min.js"></script>
     <script src="https://cdn.maptiler.com/maptiler-3d/v2.0.2/maptiler-3d.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/lil-gui@0.19"></script>
+
+    <!-- Enhanced Aircraft Management Modals -->
+    
+    <!-- Manual Flight Creation Modal -->
+    <div id="flight-creation-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-plane-departure"></i> Create Manual Flight</h3>
+                <button class="modal-close" onclick="closeFlightModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="flight-form">
+                    <div class="form-group">
+                        <label for="aircraft-select">Aircraft:</label>
+                        <select id="aircraft-select" required>
+                            <option value="">Select Aircraft...</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="origin-select">Origin:</label>
+                        <select id="origin-select" required>
+                            <option value="">Select Origin Airport...</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="destination-select">Destination:</label>
+                        <select id="destination-select" required>
+                            <option value="">Select Destination Airport...</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="passenger-count">Passengers:</label>
+                        <input type="number" id="passenger-count" min="0" max="220" value="150">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ticket-price">Ticket Price ($):</label>
+                        <input type="number" id="ticket-price" min="50" max="1000" value="200" step="10">
+                    </div>
+                    
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-secondary" onclick="closeFlightModal()">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Create Flight</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Base Airport Selection Modal -->
+    <div id="base-airport-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-home"></i> Change Base Airport</h3>
+                <button class="modal-close" onclick="closeBaseAirportModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="airport-grid" id="airport-grid">
+                    <!-- Airport options will be populated here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Aircraft Details Modal -->
+    <div id="aircraft-details-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-plane"></i> Aircraft Management</h3>
+                <button class="modal-close" onclick="closeAircraftDetailsModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="aircraft-details-content">
+                    <!-- Aircraft details will be populated here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Flight Control Modal -->
+    <div id="flight-control-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-route"></i> Flight Control</h3>
+                <button class="modal-close" onclick="closeFlightControlModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="flight-control-content">
+                    <!-- Flight control options will be populated here -->
+                </div>
+            </div>
+        </div>
+    </div>
     
     <!-- Cesium Library for Flight Simulator -->
     <script>
@@ -1094,6 +1242,7 @@
     
     <!-- Our application scripts -->
     <script src="{{ url_for('static', filename='js/flight_simulator_tutorial.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/enhanced_aircraft_management.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

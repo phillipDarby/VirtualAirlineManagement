@@ -209,12 +209,28 @@ select:focus, input:focus {
     transform: translateZ(0);
 }
 
+/* Mandatory Base Airport Selection */
+.mandatory-selection {
+    border: 2px solid #4CAF50 !important;
+    animation: glow 2s ease-in-out infinite alternate;
+}
+
+.mandatory-selection:hover {
+    border-color: #45a049 !important;
+    transform: scale(1.05);
+}
+
+@keyframes glow {
+    from { box-shadow: 0 0 5px #4CAF50; }
+    to { box-shadow: 0 0 20px #4CAF50; }
+}
+
 /* Sidebar */
 .sidebar {
     position: absolute;
     top: 0;
     right: 0;
-    width: 350px;
+    width: 450px;
     height: 100%;
     background: rgba(45, 45, 45, 0.9);
     -webkit-backdrop-filter: blur(10px); /* Safari/Mac support */
@@ -3405,4 +3421,651 @@ select:focus, input:focus {
 .info-detail-value.status.parked {
     background: rgba(255, 193, 7, 0.2);
     color: #FFC107;
+}
+
+/* ===================================================================
+   ENHANCED AIRCRAFT MANAGEMENT STYLES
+   =================================================================== */
+
+/* Base Airport Section */
+.base-airport-section {
+    background: #2d2d2d;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    border-left: 4px solid #4CAF50;
+}
+
+.base-airport-section h5 {
+    color: #4CAF50;
+    margin-bottom: 10px;
+}
+
+.base-airport-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.base-airport-info span {
+    font-weight: bold;
+    color: #fff;
+}
+
+.base-airport-cost {
+    font-size: 0.9rem;
+    color: #FFD700;
+}
+
+/* Fleet Summary */
+.fleet-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.summary-item {
+    background: #3a3a3a;
+    padding: 12px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-left: 3px solid #2196F3;
+}
+
+.summary-item i {
+    color: #2196F3;
+    font-size: 1.2rem;
+}
+
+.summary-item span {
+    font-size: 0.9rem;
+    color: #ddd;
+}
+
+/* Enhanced Fleet List */
+.enhanced-fleet-list {
+    max-height: 600px;
+    overflow-y: auto;
+}
+
+.aircraft-card {
+    background: #333;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 15px;
+    border-left: 4px solid transparent;
+    transition: all 0.3s ease;
+}
+
+.aircraft-card:hover {
+    background: #3a3a3a;
+    transform: translateY(-2px);
+}
+
+.aircraft-card.parked {
+    border-left-color: #4CAF50;
+}
+
+.aircraft-card.flying {
+    border-left-color: #FF9800;
+}
+
+.aircraft-card.maintenance {
+    border-left-color: #F44336;
+}
+
+.aircraft-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.aircraft-title {
+    font-weight: bold;
+    font-size: 1.1rem;
+    color: #fff;
+}
+
+.aircraft-status {
+    padding: 4px 8px;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    font-weight: bold;
+}
+
+.aircraft-status.parked {
+    background: #4CAF50;
+    color: white;
+}
+
+.aircraft-status.flying {
+    background: #FF9800;
+    color: white;
+}
+
+.aircraft-status.maintenance {
+    background: #F44336;
+    color: white;
+}
+
+.aircraft-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.stat-item {
+    background: #2a2a2a;
+    padding: 8px 10px;
+    border-radius: 4px;
+    text-align: center;
+}
+
+.stat-label {
+    display: block;
+    font-size: 0.8rem;
+    color: #aaa;
+    margin-bottom: 2px;
+}
+
+.stat-value {
+    display: block;
+    font-weight: bold;
+    color: #fff;
+}
+
+.fuel-bar, .condition-bar {
+    width: 100%;
+    height: 6px;
+    background: #555;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 4px;
+}
+
+.fuel-fill, .condition-fill {
+    height: 100%;
+    transition: width 0.3s ease;
+}
+
+.fuel-fill {
+    background: linear-gradient(to right, #F44336, #FF9800, #4CAF50);
+}
+
+.condition-fill {
+    background: linear-gradient(to right, #F44336, #FF9800, #4CAF50);
+}
+
+.aircraft-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.aircraft-actions .btn {
+    flex: 1;
+    min-width: 100px;
+    font-size: 0.8rem;
+    padding: 6px 12px;
+}
+
+/* Modal Styles */
+.modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+
+.modal-content {
+    background: #2d2d2d;
+    border-radius: 12px;
+    max-width: 600px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    border-bottom: 1px solid #444;
+    background: #333;
+    border-radius: 12px 12px 0 0;
+}
+
+.modal-header h3 {
+    margin: 0;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.modal-close {
+    background: none;
+    border: none;
+    color: #aaa;
+    font-size: 24px;
+    cursor: pointer;
+    padding: 0;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+}
+
+.modal-close:hover {
+    background: #555;
+    color: #fff;
+}
+
+.modal-body {
+    padding: 20px;
+}
+
+.form-group {
+    margin-bottom: 15px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 5px;
+    color: #ddd;
+    font-weight: 500;
+}
+
+.form-group select,
+.form-group input {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #555;
+    border-radius: 6px;
+    background: #3a3a3a;
+    color: #fff;
+    font-size: 1rem;
+}
+
+.form-group select:focus,
+.form-group input:focus {
+    outline: none;
+    border-color: #2196F3;
+    box-shadow: 0 0 0 2px rgba(33, 150, 243, 0.2);
+}
+
+.form-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    margin-top: 20px;
+    padding-top: 15px;
+    border-top: 1px solid #444;
+}
+
+/* Airport Grid */
+.airport-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 15px;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.airport-option {
+    background: #3a3a3a;
+    border: 2px solid #555;
+    border-radius: 8px;
+    padding: 15px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-align: center;
+}
+
+.airport-option:hover {
+    border-color: #2196F3;
+    background: #404040;
+    transform: translateY(-2px);
+}
+
+.airport-option.selected {
+    border-color: #4CAF50;
+    background: #2d4a2d;
+}
+
+.airport-name {
+    font-weight: bold;
+    color: #fff;
+    margin-bottom: 5px;
+}
+
+.airport-location {
+    color: #aaa;
+    font-size: 0.9rem;
+    margin-bottom: 8px;
+}
+
+.airport-cost {
+    color: #FFD700;
+    font-weight: bold;
+    font-size: 0.9rem;
+}
+
+/* Button Groups */
+.button-group {
+    display: flex;
+    gap: 8px;
+    margin-top: 15px;
+}
+
+.button-group .btn {
+    flex: 1;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    .aircraft-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    
+    .aircraft-actions {
+        flex-direction: column;
+    }
+    
+    .aircraft-actions .btn {
+        width: 100%;
+    }
+    
+    .modal-content {
+        width: 95%;
+        margin: 10px;
+    }
+    
+    .airport-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Manual Flight Control Styles */
+.manual-flight-form {
+    background: rgba(45, 45, 45, 0.8);
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+    margin-bottom: 15px;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+}
+
+.form-group label {
+    font-weight: 500;
+    margin-bottom: 5px;
+    color: #ddd;
+}
+
+.form-group select,
+.form-group input {
+    padding: 8px 12px;
+    border: 1px solid #555;
+    border-radius: 4px;
+    background: #3a3a3a;
+    color: #fff;
+    font-size: 14px;
+}
+
+.form-group select:focus,
+.form-group input:focus {
+    outline: none;
+    border-color: #007bff;
+    box-shadow: 0 0 5px rgba(0, 123, 255, 0.3);
+}
+
+.form-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-start;
+    margin-top: 20px;
+}
+
+/* Flight Analysis */
+.flight-analysis {
+    background: rgba(60, 60, 60, 0.8);
+    padding: 15px;
+    border-radius: 6px;
+    margin: 15px 0;
+    border-left: 4px solid #007bff;
+}
+
+.flight-analysis h6 {
+    margin-bottom: 10px;
+    color: #fff;
+}
+
+.analysis-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.analysis-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 0;
+    border-bottom: 1px solid #555;
+}
+
+.analysis-label {
+    color: #bbb;
+    font-size: 13px;
+}
+
+.analysis-value {
+    color: #fff;
+    font-weight: 500;
+    font-size: 13px;
+}
+
+.flight-feasibility {
+    padding: 10px;
+    border-radius: 4px;
+    font-weight: 500;
+    text-align: center;
+    margin-top: 10px;
+}
+
+/* Active Flights */
+.flight-card {
+    background: rgba(45, 45, 45, 0.9);
+    border: 1px solid #555;
+    border-radius: 6px;
+    padding: 15px;
+    margin-bottom: 10px;
+}
+
+.flight-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.flight-header h6 {
+    margin: 0;
+    color: #fff;
+}
+
+.flight-status {
+    padding: 3px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+}
+
+.status-scheduled {
+    background: #ffc107;
+    color: #000;
+}
+
+.status-active {
+    background: #28a745;
+    color: #fff;
+}
+
+.status-cancelled {
+    background: #dc3545;
+    color: #fff;
+}
+
+.flight-route {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-size: 14px;
+    color: #ddd;
+}
+
+.flight-progress {
+    margin-bottom: 10px;
+}
+
+.progress-bar {
+    background: #333;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 5px;
+}
+
+.progress-fill {
+    background: linear-gradient(90deg, #28a745, #20c997);
+    height: 100%;
+    transition: width 0.3s ease;
+}
+
+.flight-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+}
+
+/* Available Aircraft List */
+.aircraft-summary {
+    background: rgba(45, 45, 45, 0.8);
+    border: 1px solid #555;
+    border-radius: 4px;
+    padding: 12px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.aircraft-info {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+}
+
+.aircraft-reg {
+    font-weight: bold;
+    color: #fff;
+}
+
+.aircraft-model {
+    color: #bbb;
+    font-size: 13px;
+}
+
+.aircraft-location {
+    color: #007bff;
+    font-size: 13px;
+}
+
+.aircraft-status {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    font-size: 12px;
+}
+
+.aircraft-state {
+    color: #28a745;
+}
+
+.fuel-level {
+    color: #ffc107;
+}
+
+.condition {
+    color: #17a2b8;
+}
+
+/* Flight Note in Fleet Tab */
+.flight-note {
+    background: rgba(0, 123, 255, 0.1);
+    color: #007bff;
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-size: 12px;
+    text-align: center;
+    margin-top: 10px;
+    border: 1px solid rgba(0, 123, 255, 0.2);
+}
+
+/* Responsive Design for Manual Flight Form */
+@media (max-width: 768px) {
+    .form-row {
+        grid-template-columns: 1fr;
+    }
+    
+    .analysis-metrics {
+        grid-template-columns: 1fr;
+    }
+    
+    .aircraft-summary {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    
+    .aircraft-info {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 5px;
+    }
+    
+    .aircraft-status {
+        justify-content: space-between;
+        width: 100%;
+    }
 }

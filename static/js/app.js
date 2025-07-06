@@ -468,11 +468,16 @@ class AircraftTracker {
     async loadInitialData() {
         try {
             // Load airports
-            const airports = await this.fetchAPI('/api/airports');
-            this.addAirports(airports);
+            const airportsResponse = await this.fetchAPI('/api/airports');
+            this.addAirports(airportsResponse.airports || airportsResponse);
 
-            // Load economics data
-            this.loadEconomics();
+            // Load economics data after a short delay to ensure DOM is ready
+            setTimeout(() => {
+                this.loadEconomics();
+            }, 500);
+
+            // Check if player has selected a base airport
+            await this.checkBaseAirportSelection();
 
             console.log('📊 Initial data loaded');
         } catch (error) {
@@ -486,6 +491,36 @@ class AircraftTracker {
             throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
         return response.json();
+    }
+
+    async checkBaseAirportSelection() {
+        console.log('🏠 Checking base airport selection...');
+        
+        try {
+            // Check if player has a base airport selected
+            const response = await fetch('/api/player_profile');
+            const data = await response.json();
+            
+            console.log('👤 Player profile:', data);
+            
+            if (data.success && data.profile) {
+                const profile = data.profile;
+                
+                // If no base airport selected (NULL or empty), show mandatory selection
+                if (!profile.base_airport) {
+                    console.log('🏠 No base airport selected, showing mandatory selection...');
+                    setTimeout(() => {
+                        this.showMandatoryBaseAirportSelection();
+                    }, 1000); // Give UI time to fully load
+                } else {
+                    console.log('✅ Base airport already selected:', profile.base_airport);
+                }
+            } else {
+                console.error('❌ Failed to get player profile:', data.message);
+            }
+        } catch (error) {
+            console.error('❌ Error checking base airport selection:', error);
+        }
     }
 
     async resetGame() {
@@ -526,11 +561,14 @@ class AircraftTracker {
             document.getElementById('cash-flow').textContent = '$0/mo';
             document.getElementById('fleet-count').textContent = '0 aircraft';
             
-            // Show success message
-            alert('Game has been reset successfully! Starting fresh...');
+            // Show success message and mandatory base airport selection
+            alert('Game has been reset successfully! Please select your base airport to continue.');
             
-            // Reload the page to get fresh initial state
-            window.location.reload();
+            // Show mandatory base airport selection modal after a small delay
+            setTimeout(() => {
+                console.log('🏠 Showing mandatory base airport selection...');
+                this.showMandatoryBaseAirportSelection();
+            }, 500);
             
         } catch (error) {
             console.error('❌ Failed to reset game:', error);
@@ -539,6 +577,130 @@ class AircraftTracker {
             // Remove spinning animation
             icon.style.animation = '';
             resetBtn.disabled = false;
+        }
+    }
+
+    async showMandatoryBaseAirportSelection() {
+        console.log('🏠 Starting mandatory base airport selection...');
+        
+        // Load base airports first
+        try {
+            console.log('📡 Fetching base airports...');
+            const response = await fetch('/api/base_airports');
+            const data = await response.json();
+            
+            console.log('📡 Base airports response:', data);
+            
+            if (!data.success || !data.airports || data.airports.length === 0) {
+                console.error('No base airports available');
+                alert('Error: No base airports available. Please refresh the page.');
+                return;
+            }
+            
+            const baseAirports = data.airports;
+            console.log('✅ Loaded', baseAirports.length, 'base airports');
+            
+            // Create mandatory modal (non-dismissible)
+            const modal = document.getElementById('base-airport-modal');
+            const grid = document.getElementById('airport-grid');
+            
+            console.log('🎯 Modal element:', modal);
+            console.log('🎯 Grid element:', grid);
+            
+            if (!modal || !grid) {
+                console.error('❌ Modal or grid element not found!');
+                alert('Error: Base airport modal not found. Please refresh the page.');
+                return;
+            }
+            
+            const closeBtn = modal.querySelector('.modal-close');
+            console.log('🎯 Close button:', closeBtn);
+            
+            // Hide close button to make it mandatory
+            if (closeBtn) {
+                closeBtn.style.display = 'none';
+            }
+            
+            // Update modal title
+            const title = modal.querySelector('h3');
+            if (title) {
+                title.innerHTML = '<i class="fas fa-home"></i> Select Your Base Airport';
+            }
+            
+            // Populate airport grid
+            grid.innerHTML = baseAirports.map(airport => `
+                <div class="airport-option mandatory-selection" data-airport-code="${airport.airport_code}">
+                    <div class="airport-name">${airport.airport_code}</div>
+                    <div class="airport-location">${airport.description}</div>
+                    <div class="airport-cost">$${(airport.monthly_cost / 1000).toFixed(0)}K/month</div>
+                </div>
+            `).join('');
+            
+            // Bind click events for mandatory selection
+            grid.querySelectorAll('.airport-option').forEach(option => {
+                option.addEventListener('click', () => {
+                    this.selectMandatoryBaseAirport(option.dataset.airportCode);
+                });
+            });
+            
+            // Show modal as mandatory (non-dismissible)
+            console.log('🎯 Showing modal...');
+            modal.style.display = 'flex';
+            console.log('🎯 Modal display style set to flex');
+            
+            // Prevent closing by clicking outside
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    e.stopPropagation();
+                    // Optional: show a message that selection is required
+                    console.log('🚫 User tried to close modal by clicking outside');
+                    alert('Please select a base airport to continue.');
+                }
+            });
+            
+        } catch (error) {
+            console.error('Error loading base airports:', error);
+            alert('Error loading base airports. Please refresh the page.');
+        }
+    }
+
+    async selectMandatoryBaseAirport(airportCode) {
+        console.log('🏠 Selecting base airport:', airportCode);
+        try {
+            const response = await fetch('/api/change_base_airport', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ airport_code: airportCode })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                // Base airport selected successfully
+                const modal = document.getElementById('base-airport-modal');
+                const closeBtn = modal.querySelector('.modal-close');
+                
+                // Restore close button
+                closeBtn.style.display = 'block';
+                
+                // Restore original title
+                const title = modal.querySelector('h3');
+                title.innerHTML = '<i class="fas fa-home"></i> Change Base Airport';
+                
+                // Close modal
+                modal.style.display = 'none';
+                
+                // Reload the page to get fresh initial state with base airport
+                window.location.reload();
+                
+            } else {
+                alert(`Failed to select base airport: ${data.message}`);
+            }
+        } catch (error) {
+            console.error('Error selecting base airport:', error);
+            alert('Error selecting base airport. Please try again.');
         }
     }
 
@@ -599,7 +761,11 @@ class AircraftTracker {
         cashFlowElement.textContent = `$${(economics.net_profit / 1000).toFixed(1)}k/mo`;
         cashFlowElement.className = 'cash-flow-amount ' + (economics.net_profit >= 0 ? 'positive' : 'negative');
         
-        document.getElementById('fleet-count').textContent = `${economics.fleet_size} aircraft`;
+        const fleetCountElement = document.getElementById('fleet-count');
+        if (fleetCountElement) {
+            const fleetSize = economics.fleet_size || 0;
+            fleetCountElement.textContent = `${fleetSize} aircraft`;
+        }
 
         // Update economics tab financial metrics
         if (document.getElementById('monthly-revenue')) {
@@ -984,6 +1150,11 @@ class AircraftTracker {
             this.currentFlights = data.flights;
         }
         
+        // Store parked aircraft data
+        if (data.parked_aircraft) {
+            this.parkedAircraft = data.parked_aircraft;
+        }
+        
         if (this.isGlobeMode && this.globeLayer3D) {
             this.updateGlobeAircraft(data);
         } else if (this.is3DMode && this.layer3D) {
@@ -991,15 +1162,33 @@ class AircraftTracker {
         } else {
             this.update2DAircraft(data);
         }
-        console.log('📡 Aircraft update received:', data.flights ? data.flights.length : 0, 'flights');
+        console.log('📡 Aircraft update received:', 
+            data.flights ? data.flights.length : 0, 'flights,',
+            data.parked_aircraft ? data.parked_aircraft.length : 0, 'parked aircraft');
+        
+        // Minimal debug logging
+        if (data.flights && data.flights.length > 0) {
+            console.log(`📡 Aircraft update: ${data.flights.length} flights`);
+        }
     }
 
     update2DAircraft(data) {
-        // Clear existing aircraft markers
-        this.aircraftMarkers.forEach(marker => {
-            this.map.removeLayer(marker);
+        // Don't clear all markers - update existing ones instead
+        const currentFlightIds = new Set();
+        
+        if (data.flights) {
+            data.flights.forEach(flight => {
+                currentFlightIds.add(flight.id);
+            });
+        }
+        
+        // Remove markers for flights that no longer exist
+        this.aircraftMarkers.forEach((marker, flightId) => {
+            if (!currentFlightIds.has(flightId)) {
+                this.map.removeLayer(marker);
+                this.aircraftMarkers.delete(flightId);
+            }
         });
-        this.aircraftMarkers.clear();
         
         // Clear existing route lines
         this.routeLines.forEach(line => {
@@ -1009,41 +1198,51 @@ class AircraftTracker {
 
         if (!data.flights) return;
 
-        // Add new aircraft markers with plane icons
+        // Update or create aircraft markers
         data.flights.forEach(flight => {
             const color = flight.color || 'red';
             
+            // Processing flight for map updates
+            
             // Calculate proper heading towards destination
             const compassHeading = this.calculateProperHeading(flight);
-            
-            // Convert compass heading to CSS rotation
-            // Compass: 0° = North, 90° = East, 180° = South, 270° = West
-            // Font Awesome plane icon points East (90°) by default
-            // So we need to subtract 90° to align north bearing with upward rotation
             const cssRotation = (compassHeading - 90 + 360) % 360;
             
-            console.log(`✈️ Creating marker for ${flight.name} with compass heading ${compassHeading.toFixed(1)}° → CSS rotation ${cssRotation.toFixed(1)}°`);
+            // Check if marker already exists
+            const existingMarker = this.aircraftMarkers.get(flight.id);
             
-            // Create custom plane icon based on status
-            const planeIcon = L.divIcon({
-                className: 'aircraft-marker',
-                html: `<i class="fas fa-plane" style="color: ${color}; font-size: 16px; transform: rotate(${cssRotation}deg);"></i>`,
-                iconSize: [20, 20],
-                iconAnchor: [10, 10]
-            });
-            
-            const marker = L.marker([flight.lat, flight.lon], {
-                icon: planeIcon
-            }).addTo(this.map);
+            if (existingMarker) {
+                // Update existing marker position
+                existingMarker.setLatLng([flight.lat, flight.lon]);
+                
+                // Update icon rotation
+                const planeIcon = L.divIcon({
+                    className: 'aircraft-marker',
+                    html: `<i class="fas fa-plane" style="color: ${color}; font-size: 16px; transform: rotate(${cssRotation}deg);"></i>`,
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10]
+                });
+                existingMarker.setIcon(planeIcon);
+            } else {
+                // Create new marker
+                
+                const planeIcon = L.divIcon({
+                    className: 'aircraft-marker',
+                    html: `<i class="fas fa-plane" style="color: ${color}; font-size: 16px; transform: rotate(${cssRotation}deg);"></i>`,
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10]
+                });
+                
+                const marker = L.marker([flight.lat, flight.lon], {
+                    icon: planeIcon
+                }).addTo(this.map);
 
-            // Check for weather impact at current location
-            const weatherImpact = this.checkWeatherImpact(flight);
-            
-            marker.on('click', () => {
-                this.showInfoPanel('aircraft', flight);
-            });
+                marker.on('click', () => {
+                    this.showInfoPanel('aircraft', flight);
+                });
 
-            this.aircraftMarkers.set(flight.id, marker);
+                this.aircraftMarkers.set(flight.id, marker);
+            }
             
             // Add route line if enabled
             if (this.routeLinesVisible) {
@@ -1150,39 +1349,31 @@ class AircraftTracker {
         });
     }
     
-    async addRestingAircraftMarkers(activeFlights) {
+    addRestingAircraftMarkers(activeFlights) {
         try {
-            // Get all route assignments to see which aircraft should be resting
-            const assignments = await this.fetchAPI('/api/assignments');
-            const aircraft = await this.fetchAPI('/api/aircraft');
+            // Use parked aircraft data from socket updates instead of API calls
+            if (!this.parkedAircraft || !Array.isArray(this.parkedAircraft)) {
+                console.log('🏠 No parked aircraft data available yet');
+                return; // No parked aircraft data available yet
+            }
             
-            // Create a set of aircraft currently flying
-            const flyingAircraftIds = new Set(activeFlights.map(f => f.aircraft_id));
+            console.log('🏠 Adding resting aircraft markers for', this.parkedAircraft.length, 'parked aircraft');
             
-            // Find aircraft with assignments that are not currently flying
-            const restingAircraft = assignments.filter(assignment => 
-                !flyingAircraftIds.has(assignment.aircraft_id) && assignment.active
-            );
-            
-            // Create aircraft lookup map
-            const aircraftMap = new Map(aircraft.map(a => [a.id, a]));
-            
-            // Add resting markers
-            restingAircraft.forEach(assignment => {
-                const aircraftInfo = aircraftMap.get(assignment.aircraft_id);
-                if (!aircraftInfo) return;
+            // Add resting markers for parked aircraft
+            this.parkedAircraft.forEach(aircraft => {
+                console.log('🏠 Processing aircraft:', aircraft.id, 'at', aircraft.location || aircraft.current_airport);
                 
-                // Place aircraft at departure airport
-                const airport = this.AIRPORTS[assignment.departure_airport];
-                if (!airport) return;
-                
-                // Calculate next departure time (simplified)
-                const nextDeparture = this.calculateNextDeparture(assignment);
+                // Place aircraft at its current airport
+                const airport = this.AIRPORTS[aircraft.location || aircraft.current_airport];
+                if (!airport) {
+                    console.log('❌ Airport not found for aircraft:', aircraft.id, 'at', aircraft.location || aircraft.current_airport);
+                    return;
+                }
                 
                 // Create resting aircraft icon
                 const restingIcon = L.divIcon({
                     className: 'aircraft-marker resting-aircraft',
-                    html: `<i class="fas fa-bed" style="color: #FFC107; font-size: 14px;"></i>`,
+                    html: `<i class="fas fa-parking" style="color: #FFC107; font-size: 14px;"></i>`,
                     iconSize: [18, 18],
                     iconAnchor: [9, 9]
                 });
@@ -1192,14 +1383,10 @@ class AircraftTracker {
                 }).addTo(this.map);
                 
                 marker.on('click', () => {
-                    this.showInfoPanel('aircraft', { 
-                        ...assignment, 
-                        ...aircraftInfo, 
-                        nextDeparture 
-                    });
+                    this.showInfoPanel('aircraft', aircraft);
                 });
                 
-                this.aircraftMarkers.set(`resting-${assignment.aircraft_id}`, marker);
+                this.aircraftMarkers.set(`resting-${aircraft.id}`, marker);
             });
             
         } catch (error) {

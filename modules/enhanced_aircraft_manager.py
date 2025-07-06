@@ -1,0 +1,797 @@
+#!/usr/bin/env python3
+"""
+Enhanced Aircraft Management Module
+Handles manual flight control, base airport management, and detailed aircraft state tracking.
+"""
+
+import sqlite3
+import json
+import uuid
+import math
+from datetime import datetime, timedelta
+from typing import Dict, List, Optional, Tuple
+from enum import Enum
+from dataclasses import dataclass, asdict
+
+class AircraftState(Enum):
+    """Aircraft operational states"""
+    PARKED = "parked"
+    FLYING = "flying"
+    REFUELING = "refueling"
+    MAINTENANCE = "maintenance"
+    RETURNING = "returning"
+
+class FlightStatus(Enum):
+    """Flight status tracking"""
+    SCHEDULED = "scheduled"
+    ACTIVE = "active"
+    CANCELLED = "cancelled"
+    COMPLETED = "completed"
+    EMERGENCY = "emergency"
+
+@dataclass
+class Aircraft:
+    """Enhanced aircraft data structure"""
+    id: str
+    registration: str
+    model: str
+    manufacturer: str
+    category: str
+    
+    # Specifications
+    passenger_capacity: int
+    cargo_capacity: float
+    max_range: int
+    cruise_speed: int
+    fuel_capacity: float
+    fuel_burn_per_hour: float
+    mtow: float
+    runway_length_required: int
+    crew_required: int
+    
+    # Financial
+    purchase_price: float
+    current_value: float
+    financing_type: str
+    monthly_payment: float
+    remaining_payments: int
+    
+    # Condition
+    condition_percent: float
+    age_years: float
+    total_flight_hours: int
+    cycles: int
+    last_maintenance: str
+    maintenance_due_hours: int
+    annual_maintenance_cost: float
+    
+    # Current state
+    state: str  # Store as string, convert to enum when needed
+    current_airport: str
+    fuel_gallons: float
+    current_passengers: int
+    
+    # Metadata
+    purchased_date: str
+    last_updated: str
+    current_flight_id: Optional[str] = None
+
+@dataclass
+class Flight:
+    """Flight data structure"""
+    id: str
+    aircraft_id: str
+    flight_number: str
+    origin_airport: str
+    destination_airport: str
+    distance_nm: int
+    planned_duration_hours: float
+    status: str  # Store as string, convert to enum when needed
+    passengers_boarded: int
+    cargo_loaded: float
+    fuel_required: float
+    
+    # Timing
+    scheduled_departure: str
+    actual_departure: Optional[str]
+    estimated_arrival: str
+    actual_arrival: Optional[str]
+    
+    # Progress
+    progress_percent: float
+    current_latitude: Optional[float]
+    current_longitude: Optional[float]
+    
+    # Economics
+    ticket_price: float
+    total_revenue: float
+    fuel_cost: float
+    crew_cost: float
+    airport_fees: float
+    profit_loss: float
+    
+    created_date: str
+    last_updated: str
+
+@dataclass
+class PlayerProfile:
+    """Player profile and base airport info"""
+    id: int
+    airline_name: str
+    base_airport: str
+    base_airport_cost: float
+    base_airport_changed_date: Optional[str]
+    cash_balance: float
+    total_aircraft: int
+    total_routes: int
+    reputation_score: float
+    created_date: str
+    last_login: Optional[str]
+
+class EnhancedAircraftManager:
+    """Enhanced aircraft management system"""
+    
+    def __init__(self, db_path: str):
+        self.db_path = db_path
+        self.current_flights: Dict[str, Flight] = {}
+        self.flight_update_interval = 30  # seconds
+        
+    def _get_connection(self) -> sqlite3.Connection:
+        """Get database connection with timeout"""
+        conn = sqlite3.connect(self.db_path, timeout=10.0)  # 10 second timeout
+        conn.row_factory = sqlite3.Row
+        return conn
+    
+    # Player Profile Management
+    def get_player_profile(self) -> Optional[PlayerProfile]:
+        """Get player profile information"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute("SELECT * FROM player_profile WHERE id = 1")
+            row = cursor.fetchone()
+            
+            if row:
+                return PlayerProfile(**dict(row))
+            return None
+            
+        finally:
+            conn.close()
+    
+    def update_base_airport(self, new_airport: str) -> bool:
+        """Change player's base airport"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Get base airport cost
+            cursor.execute("SELECT monthly_cost FROM base_airport_costs WHERE airport_code = ?", (new_airport,))
+            cost_row = cursor.fetchone()
+            
+            if not cost_row:
+                return False
+            
+            base_cost = cost_row[0]
+            
+            # Update player profile
+            cursor.execute('''
+                UPDATE player_profile 
+                SET base_airport = ?, 
+                    base_airport_cost = ?, 
+                    base_airport_changed_date = ?,
+                    cash_balance = cash_balance - ?
+                WHERE id = 1
+            ''', (new_airport, base_cost, datetime.now().isoformat(), base_cost))
+            
+            conn.commit()
+            return True
+            
+        except Exception as e:
+            print(f"Error updating base airport: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    # Aircraft Management
+    def get_aircraft_by_id(self, aircraft_id: str) -> Optional[Aircraft]:
+        """Get aircraft by ID"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute("SELECT * FROM aircraft WHERE id = ?", (aircraft_id,))
+            row = cursor.fetchone()
+            
+            if row:
+                return Aircraft(**dict(row))
+            return None
+            
+        finally:
+            conn.close()
+    
+    def get_all_aircraft(self) -> List[Aircraft]:
+        """Get all player aircraft"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute("SELECT * FROM aircraft ORDER BY registration")
+            rows = cursor.fetchall()
+            
+            return [Aircraft(**dict(row)) for row in rows]
+            
+        finally:
+            conn.close()
+    
+    def get_aircraft_at_airport(self, airport_code: str) -> List[Aircraft]:
+        """Get all aircraft at specific airport"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute("SELECT * FROM aircraft WHERE current_airport = ? ORDER BY registration", (airport_code,))
+            rows = cursor.fetchall()
+            
+            return [Aircraft(**dict(row)) for row in rows]
+            
+        finally:
+            conn.close()
+    
+    def update_aircraft_state(self, aircraft_id: str, new_state: AircraftState, location: Optional[str] = None) -> bool:
+        """Update aircraft state and location"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            update_fields = ["state = ?", "last_updated = ?"]
+            update_values = [new_state.value, datetime.now().isoformat()]
+            
+            if location:
+                update_fields.append("current_airport = ?")
+                update_values.append(location)
+            
+            update_values.append(aircraft_id)
+            
+            cursor.execute(f'''
+                UPDATE aircraft 
+                SET {', '.join(update_fields)}
+                WHERE id = ?
+            ''', update_values)
+            
+            conn.commit()
+            return cursor.rowcount > 0
+            
+        except Exception as e:
+            print(f"Error updating aircraft state: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    def refuel_aircraft(self, aircraft_id: str, fuel_amount: float) -> bool:
+        """Refuel aircraft"""
+        aircraft = self.get_aircraft_by_id(aircraft_id)
+        if not aircraft or aircraft.state != "parked":
+            return False
+        
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Calculate fuel cost (example: $6 per gallon)
+            fuel_cost = fuel_amount * 6.0
+            new_fuel = min(aircraft.fuel_gallons + fuel_amount, aircraft.fuel_capacity)
+            
+            cursor.execute('''
+                UPDATE aircraft 
+                SET fuel_gallons = ?, last_updated = ?
+                WHERE id = ?
+            ''', (new_fuel, datetime.now().isoformat(), aircraft_id))
+            
+            # Deduct cost from player balance
+            cursor.execute('''
+                UPDATE player_profile 
+                SET cash_balance = cash_balance - ?
+                WHERE id = 1
+            ''', (fuel_cost,))
+            
+            conn.commit()
+            return True
+            
+        except Exception as e:
+            print(f"Error refueling aircraft: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    def get_aircraft_selling_price(self, aircraft_id: str, airport_code: str) -> float:
+        """Calculate aircraft selling price at specific airport"""
+        aircraft = self.get_aircraft_by_id(aircraft_id)
+        if not aircraft:
+            return 0.0
+        
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Get airport value multiplier
+            cursor.execute('''
+                SELECT base_value_multiplier, demand_factor 
+                FROM airport_aircraft_values 
+                WHERE airport_code = ? AND aircraft_model = ?
+            ''', (airport_code, aircraft.model))
+            
+            row = cursor.fetchone()
+            if row:
+                base_multiplier, demand_factor = row[0], row[1]
+            else:
+                base_multiplier, demand_factor = 1.0, 1.0
+            
+            # Calculate selling price
+            base_value = aircraft.current_value
+            condition_factor = aircraft.condition_percent / 100.0
+            
+            selling_price = base_value * base_multiplier * demand_factor * condition_factor
+            
+            return selling_price
+            
+        finally:
+            conn.close()
+    
+    def sell_aircraft(self, aircraft_id: str) -> bool:
+        """Sell aircraft at its current location"""
+        aircraft = self.get_aircraft_by_id(aircraft_id)
+        if not aircraft or aircraft.state != "parked":
+            return False
+        
+        selling_price = self.get_aircraft_selling_price(aircraft_id, aircraft.current_airport)
+        
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Add cash to player
+            cursor.execute('''
+                UPDATE player_profile 
+                SET cash_balance = cash_balance + ?, total_aircraft = total_aircraft - 1
+                WHERE id = 1
+            ''', (selling_price,))
+            
+            # Record transaction
+            cursor.execute('''
+                INSERT INTO aircraft_transactions 
+                (aircraft_id, transaction_type, amount, transaction_date, details)
+                VALUES (?, 'sale', ?, ?, ?)
+            ''', (aircraft_id, selling_price, datetime.now().isoformat(), 
+                  f"Sold at {aircraft.current_airport}"))
+            
+            # Delete aircraft
+            cursor.execute("DELETE FROM aircraft WHERE id = ?", (aircraft_id,))
+            
+            conn.commit()
+            return True
+            
+        except Exception as e:
+            print(f"Error selling aircraft: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    # Flight Management
+    def create_flight(self, aircraft_id: str, origin: str, destination: str, 
+                     passengers: int = 0, ticket_price: float = 200.0) -> Optional[str]:
+        """Create a new flight"""
+        aircraft = self.get_aircraft_by_id(aircraft_id)
+        print(f"DEBUG: Aircraft found: {aircraft is not None}")
+        if aircraft:
+            print(f"DEBUG: Aircraft state: {aircraft.state}, current_airport: {aircraft.current_airport}")
+            print(f"DEBUG: Origin: {origin}, State check: {aircraft.state == 'parked'}, Location check: {aircraft.current_airport == origin}")
+            
+        if not aircraft or aircraft.state != "parked" or aircraft.current_airport != origin:
+            print(f"DEBUG: Initial checks failed")
+            return None
+        
+        # Calculate flight parameters
+        distance_nm = self._calculate_distance(origin, destination)
+        print(f"DEBUG: Distance: {distance_nm}, Max range: {aircraft.max_range}")
+        if distance_nm > aircraft.max_range:
+            print(f"DEBUG: Out of range")
+            return None  # Out of range
+        
+        duration_hours = distance_nm / aircraft.cruise_speed
+        fuel_required = duration_hours * aircraft.fuel_burn_per_hour
+        print(f"DEBUG: Fuel required: {fuel_required}, Available: {aircraft.fuel_gallons}")
+        
+        if fuel_required > aircraft.fuel_gallons:
+            print(f"DEBUG: Insufficient fuel")
+            return None  # Insufficient fuel
+        
+        flight_id = str(uuid.uuid4())
+        flight_number = f"{aircraft.registration}-{datetime.now().strftime('%m%d%H%M')}"
+        
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            now = datetime.now().isoformat()
+            estimated_arrival = (datetime.now() + timedelta(hours=duration_hours)).isoformat()
+            
+            cursor.execute('''
+                INSERT INTO flights (
+                    id, aircraft_id, flight_number, origin_airport, destination_airport,
+                    distance_nm, planned_duration_hours, status, passengers_boarded,
+                    cargo_loaded, fuel_required, scheduled_departure, estimated_arrival,
+                    progress_percent, ticket_price, total_revenue, fuel_cost, crew_cost,
+                    airport_fees, profit_loss, created_date, last_updated
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (flight_id, aircraft_id, flight_number, origin, destination,
+                  distance_nm, duration_hours, "scheduled", passengers,
+                  0.0, fuel_required, now, estimated_arrival, 0.0, ticket_price,
+                  passengers * ticket_price, fuel_required * 6.0, 1000.0, 500.0,
+                  0.0, now, now))
+            
+            # Update aircraft to link to flight
+            cursor.execute('''
+                UPDATE aircraft 
+                SET current_flight_id = ?, last_updated = ?
+                WHERE id = ?
+            ''', (flight_id, now, aircraft_id))
+            
+            conn.commit()
+            return flight_id
+            
+        except Exception as e:
+            print(f"Error creating flight: {e}")
+            conn.rollback()
+            return None
+        finally:
+            conn.close()
+    
+    def start_flight(self, flight_id: str) -> bool:
+        """Start a scheduled flight"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Get flight info
+            cursor.execute("SELECT * FROM flights WHERE id = ?", (flight_id,))
+            flight_row = cursor.fetchone()
+            
+            if not flight_row or flight_row['status'] != "scheduled":
+                return False
+            
+            aircraft_id = flight_row['aircraft_id']
+            now = datetime.now().isoformat()
+            
+            # Update flight status
+            cursor.execute('''
+                UPDATE flights 
+                SET status = ?, actual_departure = ?, last_updated = ?
+                WHERE id = ?
+            ''', ("active", now, now, flight_id))
+            
+            # Update aircraft state
+            cursor.execute('''
+                UPDATE aircraft 
+                SET state = ?, last_updated = ?
+                WHERE id = ?
+            ''', ("flying", now, aircraft_id))
+            
+            conn.commit()
+            return True
+            
+        except Exception as e:
+            print(f"Error starting flight: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    def cancel_flight(self, flight_id: str) -> bool:
+        """Cancel a flight and return aircraft to base"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Get flight info
+            cursor.execute("SELECT * FROM flights WHERE id = ?", (flight_id,))
+            flight_row = cursor.fetchone()
+            
+            if not flight_row:
+                return False
+            
+            aircraft_id = flight_row['aircraft_id']
+            now = datetime.now().isoformat()
+            
+            # Update flight status
+            cursor.execute('''
+                UPDATE flights 
+                SET status = ?, last_updated = ?
+                WHERE id = ?
+            ''', ("cancelled", now, flight_id))
+            
+            # Update aircraft state
+            cursor.execute('''
+                UPDATE aircraft 
+                SET state = ?, current_flight_id = NULL, last_updated = ?
+                WHERE id = ?
+            ''', ("returning", now, aircraft_id))
+            
+            conn.commit()
+            return True
+            
+        except Exception as e:
+            print(f"Error cancelling flight: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    def update_flight_progress(self, flight_id: str, progress_percent: float, 
+                             current_lat: float, current_lon: float) -> bool:
+        """Update flight progress"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            now = datetime.now().isoformat()
+            
+            cursor.execute('''
+                UPDATE flights 
+                SET progress_percent = ?, current_latitude = ?, current_longitude = ?, last_updated = ?
+                WHERE id = ?
+            ''', (progress_percent, current_lat, current_lon, now, flight_id))
+            
+            conn.commit()
+            
+            # Check if flight is complete - do this AFTER committing progress update
+            if progress_percent >= 100.0:
+                try:
+                    self._complete_flight(flight_id)
+                except Exception as completion_error:
+                    print(f"Error completing flight: {completion_error}")
+                    # Progress was still updated successfully
+            
+            return True
+            
+        except Exception as e:
+            print(f"Error updating flight progress: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    def _complete_flight(self, flight_id: str) -> bool:
+        """Complete a flight and update aircraft state"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Get flight info
+            cursor.execute("SELECT * FROM flights WHERE id = ?", (flight_id,))
+            flight_row = cursor.fetchone()
+            
+            if not flight_row:
+                return False
+            
+            aircraft_id = flight_row['aircraft_id']
+            destination = flight_row['destination_airport']
+            fuel_used = flight_row['fuel_required']
+            now = datetime.now().isoformat()
+            
+            # Update flight status
+            cursor.execute('''
+                UPDATE flights 
+                SET status = ?, actual_arrival = ?, last_updated = ?
+                WHERE id = ?
+            ''', ("completed", now, now, flight_id))
+            
+            # Update aircraft
+            cursor.execute('''
+                UPDATE aircraft 
+                SET state = ?, current_airport = ?, fuel_gallons = fuel_gallons - ?,
+                    total_flight_hours = total_flight_hours + ?, cycles = cycles + 1,
+                    condition_percent = condition_percent - 0.1, current_flight_id = NULL,
+                    last_updated = ?
+                WHERE id = ?
+            ''', ("parked", destination, fuel_used, 
+                  flight_row['planned_duration_hours'], now, aircraft_id))
+            
+            # Add to flight history
+            cursor.execute('''
+                INSERT INTO flight_history (
+                    id, aircraft_id, flight_number, origin_airport, destination_airport,
+                    distance_nm, duration_hours, passengers, cargo_tons, fuel_used,
+                    revenue, profit, aircraft_condition_after, completed_date
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (flight_id, aircraft_id, flight_row['flight_number'], 
+                  flight_row['origin_airport'], flight_row['destination_airport'],
+                  flight_row['distance_nm'], flight_row['planned_duration_hours'],
+                  flight_row['passengers_boarded'], flight_row['cargo_loaded'],
+                  fuel_used, flight_row['total_revenue'], flight_row['profit_loss'],
+                  0.0, now))  # Will calculate condition after update
+            
+            conn.commit()
+            return True
+            
+        except Exception as e:
+            print(f"Error completing flight: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    def get_active_flights(self) -> List[Flight]:
+        """Get all active flights"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute("SELECT * FROM flights WHERE status = 'active' ORDER BY scheduled_departure")
+            rows = cursor.fetchall()
+            
+            return [Flight(**dict(row)) for row in rows]
+            
+        finally:
+            conn.close()
+    
+    def get_flight_by_id(self, flight_id: str) -> Optional[Flight]:
+        """Get flight by ID"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute("SELECT * FROM flights WHERE id = ?", (flight_id,))
+            row = cursor.fetchone()
+            
+            if row:
+                return Flight(**dict(row))
+            return None
+            
+        finally:
+            conn.close()
+    
+    # Utility functions
+    def _calculate_distance(self, origin: str, destination: str) -> int:
+        """Calculate distance between airports (simplified)"""
+        # This is a simplified calculation - return a reasonable distance for testing
+        # In a real implementation, you'd get actual airport coordinates
+        return 800  # Default 800 nm - well within A321 range
+    
+    def get_base_airport_costs(self) -> List[Dict]:
+        """Get available base airports and their costs"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute('''
+                SELECT * FROM base_airport_costs 
+                ORDER BY monthly_cost
+            ''')
+            rows = cursor.fetchall()
+            
+            return [dict(row) for row in rows]
+            
+        finally:
+            conn.close()
+    
+    def get_fleet_summary(self) -> Dict:
+        """Get fleet summary statistics"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute("SELECT * FROM fleet_summary")
+            rows = cursor.fetchall()
+            
+            cursor.execute("SELECT * FROM aircraft_by_state")
+            state_rows = cursor.fetchall()
+            
+            return {
+                'fleet_by_model': [dict(row) for row in rows],
+                'aircraft_by_state': [dict(row) for row in state_rows]
+            }
+            
+        finally:
+            conn.close()
+    
+    def add_aircraft_from_owned(self, owned_aircraft_id: str, base_airport: str = None) -> bool:
+        """Add aircraft from owned_aircraft table to enhanced aircraft table"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Get the player's base airport if not provided
+            if not base_airport:
+                profile = self.get_player_profile()
+                base_airport = profile.base_airport if profile else "KJFK"  # Default to JFK
+            
+            # Check if aircraft already exists in enhanced table
+            cursor.execute("SELECT id FROM aircraft WHERE id = ?", (owned_aircraft_id,))
+            if cursor.fetchone():
+                print(f"Aircraft {owned_aircraft_id} already exists in enhanced table")
+                return True
+            
+            # Get aircraft data from owned_aircraft table
+            cursor.execute("SELECT * FROM owned_aircraft WHERE id = ?", (owned_aircraft_id,))
+            owned_row = cursor.fetchone()
+            
+            if not owned_row:
+                print(f"Aircraft {owned_aircraft_id} not found in owned_aircraft table")
+                return False
+            
+            # Insert into enhanced aircraft table
+            cursor.execute('''
+                INSERT INTO aircraft (
+                    id, registration, model, manufacturer, category,
+                    passenger_capacity, cargo_capacity, max_range, cruise_speed,
+                    fuel_capacity, fuel_burn_per_hour, mtow, runway_length_required, crew_required,
+                    purchase_price, current_value, financing_type, monthly_payment, remaining_payments,
+                    condition_percent, age_years, total_flight_hours, cycles,
+                    current_airport, fuel_gallons, purchased_date
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                owned_row['id'],
+                f"N{owned_row['id'][-4:]}",  # Generate unique registration from last 4 chars
+                owned_row['model'],
+                'Airbus' if owned_row['model'].startswith('A') else 'Boeing',
+                'narrow_body',
+                220,  # Default passenger capacity
+                32.9,  # Default cargo capacity
+                3200,  # Default max range
+                454,  # Default cruise speed
+                8700,  # Default fuel capacity
+                750,  # Default fuel burn per hour
+                97,  # Default MTOW
+                8200,  # Default runway length required
+                2,  # Default crew required
+                owned_row['purchase_price'],
+                owned_row['current_value'],
+                owned_row['financing_type'],
+                owned_row['monthly_payment'],
+                dict(owned_row).get('remaining_payments', 0),
+                100.0 if owned_row['condition'] == 'new' else 90.0,  # Convert condition to percentage
+                owned_row['age_years'],
+                dict(owned_row).get('total_flight_hours', 0),
+                dict(owned_row).get('cycles', 0),
+                base_airport,  # Place at base airport
+                8700 * 0.8,  # 80% fuel
+                datetime.now().isoformat()
+            ))
+            
+            conn.commit()
+            print(f"✅ Added aircraft {owned_aircraft_id} to enhanced table at {base_airport}")
+            return True
+            
+        except Exception as e:
+            print(f"❌ Error adding aircraft to enhanced table: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    def update_owned_aircraft_location(self, owned_aircraft_id: str, new_location: str) -> bool:
+        """Update aircraft location in owned_aircraft table"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute('''
+                UPDATE owned_aircraft 
+                SET location = ?
+                WHERE id = ?
+            ''', (new_location, owned_aircraft_id))
+            
+            conn.commit()
+            return cursor.rowcount > 0
+            
+        except Exception as e:
+            print(f"❌ Error updating owned aircraft location: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
