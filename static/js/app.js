@@ -4851,7 +4851,10 @@ class AircraftTracker {
     
     async loadFlightHistory() {
         try {
+            console.log('📊 Loading flight history...');
             const response = await this.fetchAPI('/api/flight_history');
+            console.log('📊 Flight history response:', response);
+            console.log(`📊 Number of flights: ${response.flights ? response.flights.length : 0}`);
             this.displayFlightHistory(response.flights);
         } catch (error) {
             console.error('❌ Error loading flight history:', error);
@@ -4864,12 +4867,21 @@ class AircraftTracker {
     
     displayFlightHistory(flights) {
         const historyList = document.getElementById('flight-history-list');
-        if (!historyList) return;
+        console.log('📊 displayFlightHistory called with:', flights);
+        console.log('📊 historyList element found:', !!historyList);
+        
+        if (!historyList) {
+            console.error('❌ flight-history-list element not found!');
+            return;
+        }
         
         if (!flights || flights.length === 0) {
+            console.log('📊 No flights to display');
             historyList.innerHTML = '<div class="no-data">No completed flights yet. Complete flights to see P&L analysis.</div>';
             return;
         }
+        
+        console.log(`📊 Displaying ${flights.length} flights`);
         
         // Calculate totals
         const totalRevenue = flights.reduce((sum, f) => sum + (f.revenue || 0), 0);
