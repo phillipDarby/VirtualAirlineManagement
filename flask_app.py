@@ -1207,6 +1207,48 @@ def api_economics():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/flight_history')
+def api_flight_history():
+    """Get flight history for P&L analysis"""
+    try:
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+        
+        # Get completed flights with P&L data
+        cursor.execute('''
+            SELECT 
+                id, aircraft_id, flight_number, origin_airport, destination_airport,
+                distance_nm, duration_hours, passengers, fuel_used, revenue, profit,
+                completed_date
+            FROM flight_history 
+            ORDER BY completed_date DESC
+            LIMIT 50
+        ''')
+        
+        flights = []
+        for row in cursor.fetchall():
+            flights.append({
+                'id': row[0],
+                'aircraft_id': row[1], 
+                'flight_number': row[2],
+                'origin': row[3],
+                'destination': row[4],
+                'distance_nm': row[5],
+                'duration_hours': row[6],
+                'passengers': row[7],
+                'fuel_used': row[8],
+                'revenue': row[9],
+                'profit': row[10],
+                'completed_date': row[11],
+                'margin': (row[10] / row[9] * 100) if row[9] > 0 else 0
+            })
+        
+        conn.close()
+        return jsonify({'flights': flights})
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/route_analysis', methods=['POST'])
 def api_route_analysis():
     """Analyze route profitability for assignment"""
@@ -1459,7 +1501,9 @@ def broadcast_aircraft_updates():
                         # Update cash balance in database
                         aircraft_marketplace.update_cash_balance(net_change, f"Flight operations: +${total_revenue:.2f} revenue, -${total_costs:.2f} costs")
                         
-                        print(f"💰 Enhanced Financial Update: +${total_revenue:.2f} revenue, -${total_costs:.2f} costs, net: ${net_change:+.2f}")
+                        # Only log significant financial changes (> $1000)
+                        if abs(net_change) > 1000:
+                            print(f"💰 Enhanced Financial Update: +${total_revenue:.2f} revenue, -${total_costs:.2f} costs, net: ${net_change:+.2f}")
                         
                         # Broadcast financial update to clients
                         socketio.emit('financial_update', {

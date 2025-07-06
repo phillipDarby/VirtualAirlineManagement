@@ -2248,6 +2248,9 @@ class AircraftTracker {
             // Add route analysis functionality
             this.setupRouteAnalysis();
             
+            // Setup flight history P&L
+            this.setupFlightHistoryPnL();
+            
         } catch (error) {
             console.error('❌ Error loading routes data:', error);
         }
@@ -4829,6 +4832,92 @@ class AircraftTracker {
             console.error('❌ Error getting resale value:', error);
             this.showNotification('❌ Error getting resale value', 'error');
         }
+    }
+    
+    setupFlightHistoryPnL() {
+        const refreshButton = document.getElementById('refresh-flight-history');
+        if (refreshButton) {
+            refreshButton.addEventListener('click', () => this.loadFlightHistory());
+        }
+        
+        // Load flight history when Economics tab is opened
+        const economicsTab = document.querySelector('[data-tab="economics"]');
+        if (economicsTab) {
+            economicsTab.addEventListener('click', () => {
+                setTimeout(() => this.loadFlightHistory(), 100);
+            });
+        }
+    }
+    
+    async loadFlightHistory() {
+        try {
+            const response = await this.fetchAPI('/api/flight_history');
+            this.displayFlightHistory(response.flights);
+        } catch (error) {
+            console.error('❌ Error loading flight history:', error);
+            const historyList = document.getElementById('flight-history-list');
+            if (historyList) {
+                historyList.innerHTML = '<div class="no-data">Error loading flight history</div>';
+            }
+        }
+    }
+    
+    displayFlightHistory(flights) {
+        const historyList = document.getElementById('flight-history-list');
+        if (!historyList) return;
+        
+        if (!flights || flights.length === 0) {
+            historyList.innerHTML = '<div class="no-data">No completed flights yet. Complete flights to see P&L analysis.</div>';
+            return;
+        }
+        
+        // Calculate totals
+        const totalRevenue = flights.reduce((sum, f) => sum + (f.revenue || 0), 0);
+        const totalProfit = flights.reduce((sum, f) => sum + (f.profit || 0), 0);
+        const avgMargin = flights.length > 0 ? totalProfit / totalRevenue * 100 : 0;
+        
+        const historyHTML = `
+            <div class="pnl-summary">
+                <div class="pnl-metric">
+                    <div class="pnl-label">Total Revenue</div>
+                    <div class="pnl-value positive">$${totalRevenue.toLocaleString()}</div>
+                </div>
+                <div class="pnl-metric">
+                    <div class="pnl-label">Total Profit</div>
+                    <div class="pnl-value ${totalProfit >= 0 ? 'positive' : 'negative'}">$${totalProfit.toLocaleString()}</div>
+                </div>
+                <div class="pnl-metric">
+                    <div class="pnl-label">Avg Margin</div>
+                    <div class="pnl-value ${avgMargin >= 0 ? 'positive' : 'negative'}">${avgMargin.toFixed(1)}%</div>
+                </div>
+            </div>
+            <div class="flight-history-table">
+                <div class="flight-header">
+                    <div>Flight</div>
+                    <div>Route</div>
+                    <div>Revenue</div>
+                    <div>Profit</div>
+                    <div>Margin</div>
+                    <div>Date</div>
+                </div>
+                ${flights.map(flight => `
+                    <div class="flight-row">
+                        <div class="flight-number">${flight.flight_number}</div>
+                        <div class="flight-route">${flight.origin} → ${flight.destination}</div>
+                        <div class="flight-revenue">$${(flight.revenue || 0).toLocaleString()}</div>
+                        <div class="flight-profit ${(flight.profit || 0) >= 0 ? 'positive' : 'negative'}">
+                            $${(flight.profit || 0).toLocaleString()}
+                        </div>
+                        <div class="flight-margin ${(flight.margin || 0) >= 0 ? 'positive' : 'negative'}">
+                            ${(flight.margin || 0).toFixed(1)}%
+                        </div>
+                        <div class="flight-date">${new Date(flight.completed_date).toLocaleDateString()}</div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+        
+        historyList.innerHTML = historyHTML;
     }
 }
 
