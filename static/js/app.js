@@ -754,16 +754,20 @@ class AircraftTracker {
         
         // Update header controls - show cash balance instead of net worth
         const cashBalanceElement = document.getElementById('net-worth');
+        console.log(`💰 Updating cash balance: $${economics.cash_balance.toFixed(1)}M (from economics.cash_balance: ${economics.cash_balance})`);
         cashBalanceElement.textContent = `$${economics.cash_balance.toFixed(1)}M`;
         cashBalanceElement.className = 'net-worth-amount ' + (economics.cash_balance >= 250 ? 'positive' : (economics.cash_balance >= 100 ? 'neutral' : 'negative'));
         
         const cashFlowElement = document.getElementById('cash-flow');
-        cashFlowElement.textContent = `$${(economics.net_profit / 1000).toFixed(1)}k/mo`;
-        cashFlowElement.className = 'cash-flow-amount ' + (economics.net_profit >= 0 ? 'positive' : 'negative');
+        if (cashFlowElement) {
+            cashFlowElement.textContent = `$${(economics.net_profit / 1000).toFixed(1)}k/mo`;
+            cashFlowElement.className = 'cash-flow-amount ' + (economics.net_profit >= 0 ? 'positive' : 'negative');
+        }
         
         const fleetCountElement = document.getElementById('fleet-count');
         if (fleetCountElement) {
             const fleetSize = economics.fleet_size || 0;
+            console.log(`🛩️ Updating fleet count: ${fleetSize} aircraft (from economics.fleet_size: ${economics.fleet_size})`);
             fleetCountElement.textContent = `${fleetSize} aircraft`;
         }
 
