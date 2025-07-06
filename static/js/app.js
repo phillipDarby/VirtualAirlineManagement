@@ -370,10 +370,7 @@ class AircraftTracker {
             this.loadMarketplace();
         });
 
-        // AI Competition
-        document.getElementById('load-competition').addEventListener('click', () => {
-            this.loadAICompetition();
-        });
+        // AI Competition - removed completely
 
         // Reset Game
         document.getElementById('reset-game').addEventListener('click', () => {
@@ -4466,26 +4463,7 @@ class AircraftTracker {
         console.log('✅ Returned to main interface');
     }
     
-    // AI Competition Functions
-    async loadAICompetition() {
-        console.log('🤖 Loading AI competition data...');
-        
-        try {
-            const response = await fetch('/api/ai_competition');
-            const data = await response.json();
-            
-            if (data.success) {
-                this.displayAICompetition(data);
-                this.showNotification('📊 Market competition updated', 'info');
-            } else {
-                this.showNotification(`❌ ${data.message}`, 'error');
-            }
-            
-        } catch (error) {
-            console.error('❌ Error loading AI competition:', error);
-            this.showNotification('❌ Error loading competition data', 'error');
-        }
-    }
+    // AI Competition - removed completely
     
     displayAICompetition(data) {
         const competitionList = document.getElementById('ai-competition-list');
