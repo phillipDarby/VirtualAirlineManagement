@@ -178,7 +178,19 @@ manager.sell_aircraft("aircraft_id")  # Sells at current location
 - ✅ Enhanced Fleet Management UI with action buttons
 - ✅ 15 new API endpoints for aircraft operations
 
-### **✅ COMPLETED: Flight System Fixes (Latest)**
+### **✅ COMPLETED: UI Simplification & Data Consistency (Latest)**
+- ✅ Reduced excessive "Enhanced Financial Update" logging spam in backend (threshold >$1000)
+- ✅ Simplified Economics tab to show ONLY P&L analysis of historical flights
+- ✅ Added `/api/flight_history` endpoint with realistic airline operating costs calculation
+- ✅ Fixed Fleet tab alternating between different UI designs when clicked repeatedly
+- ✅ Completely removed AI competition features (buttons, JavaScript, backend code)
+- ✅ Fixed aircraft detail panel showing "N/A", "Unknown", "undefined" values
+- ✅ Enhanced aircraft detail panel with proper field mapping for both data sources
+- ✅ Replaced irrelevant Route/Frequency fields with Fuel Level/Condition for resting aircraft
+- ✅ Fixed external aircraft image API 404 errors by using reliable generic images
+- ✅ Added comprehensive CSS styling for flight history P&L table with grid layout
+
+### **✅ COMPLETED: Flight System Fixes**
 - ✅ Fixed aircraft markers appearing frozen on map by updating positions instead of recreating
 - ✅ Added time speed acceleration to enhanced aircraft flight progress calculation
 - ✅ Implemented queue-based flight completion system to resolve database locking conflicts
@@ -211,18 +223,28 @@ manager.sell_aircraft("aircraft_id")  # Sells at current location
 - Implement market expansion mechanics
 
 ## Important Notes
-- **Enhanced Aircraft Management**: Fully implemented manual flight control system
+- **Enhanced Aircraft Management**: Fully implemented manual flight control system with dual data sources
 - **Base Airport System**: Monthly costs, maintenance discounts, crew availability
 - **Manual Flight Operations**: No automatic round trips - player controls every flight
 - **Real-time State Tracking**: Aircraft show parked/flying/returning states instantly
 - **Airport-Specific Economics**: Different selling prices and operational costs per location
 - **Fuel & Condition Management**: Gallons-based fuel system with 0-100% wear tracking
+- **Simplified UI**: Removed AI competition features, unified fleet management system
+- **Data Source Handling**: Aircraft detail panel works with both enhanced API and socket data
+- **P&L Analysis**: Realistic airline economics with detailed cost breakdowns
 - Game uses Flask + Socket.IO for real-time WebSocket communication
 - All graphics modes: 2D (Leaflet), 3D (MapTiler), Globe/Simulator (Cesium)
-- 8 AI airlines with Budget/Premium/Aggressive strategies compete dynamically
 - $100B starting capital, 66 airports, 168 routes, 12+ aircraft models
 
 ## Recent Technical Fixes & Known Issues
+
+### **✅ RESOLVED: Data Structure & UI Consistency Issues**
+- **Aircraft Detail Panel N/A Values**: Fixed field mapping between enhanced API (`current_airport`, `fuel_gallons`) and socket data (`location`, `fuel_percent`)
+- **External API 404 Errors**: Replaced failing aircraft image API with reliable generic aircraft images
+- **Fleet Tab UI Alternating**: Fixed conflict between legacy and enhanced aircraft management systems
+- **Economics Tab Complexity**: Simplified to show only flight history P&L with realistic cost calculations
+- **Financial Logging Spam**: Reduced excessive backend logging with $1000+ threshold
+- **AI Competition Removal**: Completely removed AI features to eliminate UI conflicts and errors
 
 ### **✅ RESOLVED: Aircraft Movement & Flight System**
 - **Aircraft Frozen on Map**: Fixed by updating existing marker positions instead of recreating markers
@@ -233,12 +255,15 @@ manager.sell_aircraft("aircraft_id")  # Sells at current location
 - **Redundant UI Elements**: Removed duplicate Active Flights section from Routes tab
 
 ### **Key Technical Details**
+- **Data Source Mapping**: Aircraft detail panel handles both enhanced API and socket data structures
+- **Field Name Differences**: `current_airport` vs `location`, `fuel_gallons` vs `fuel_percent`
+- **UI System Consistency**: Uses enhanced aircraft management exclusively, no legacy system conflicts
+- **P&L Calculation**: Realistic airline costs (fuel $6/gal, crew $500/hr, airport fees, maintenance)
 - **Database Connection**: Uses 10-second timeout to prevent indefinite waiting
 - **Flight Progress**: `real_elapsed_time * time_speed` for proper acceleration
 - **Marker Management**: Update existing markers with `setLatLng()` instead of recreating
 - **Flight Completion**: Queue-based system prevents database locking conflicts
 - **Economics API**: Includes both legacy and enhanced aircraft counts
-- **Git Configuration**: Local user identity set, .claude/settings.local.json ignored
 
 ## Getting Started
 1. Run setup commands above to initialize database and enhanced schema
