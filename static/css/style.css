@@ -4069,3 +4069,156 @@ select:focus, input:focus {
         width: 100%;
     }
 }
+
+/* Flight History P&L Styles */
+.pnl-summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+    margin-bottom: 20px;
+    padding: 15px;
+    background: rgba(45, 55, 72, 0.6);
+    border-radius: 8px;
+    border: 1px solid #4a5568;
+}
+
+.pnl-metric {
+    text-align: center;
+}
+
+.pnl-label {
+    font-size: 0.9rem;
+    color: #a0aec0;
+    margin-bottom: 5px;
+}
+
+.pnl-value {
+    font-size: 1.2rem;
+    font-weight: bold;
+}
+
+.pnl-value.positive {
+    color: #48bb78;
+}
+
+.pnl-value.negative {
+    color: #f56565;
+}
+
+.flight-history-table {
+    background: rgba(45, 55, 72, 0.6);
+    border-radius: 8px;
+    border: 1px solid #4a5568;
+    overflow: hidden;
+}
+
+.flight-header {
+    display: grid;
+    grid-template-columns: 1.5fr 2fr 1.2fr 1.2fr 1fr 1.2fr;
+    gap: 10px;
+    padding: 12px 15px;
+    background: #2d3748;
+    font-weight: bold;
+    font-size: 0.9rem;
+    color: #e2e8f0;
+    border-bottom: 1px solid #4a5568;
+}
+
+.flight-row {
+    display: grid;
+    grid-template-columns: 1.5fr 2fr 1.2fr 1.2fr 1fr 1.2fr;
+    gap: 10px;
+    padding: 10px 15px;
+    border-bottom: 1px solid #4a5568;
+    font-size: 0.85rem;
+    align-items: center;
+}
+
+.flight-row:hover {
+    background: rgba(45, 55, 72, 0.8);
+}
+
+.flight-row:last-child {
+    border-bottom: none;
+}
+
+.flight-number {
+    font-family: 'Courier New', monospace;
+    color: #81c784;
+    font-weight: bold;
+}
+
+.flight-route {
+    color: #90cdf4;
+}
+
+.flight-revenue {
+    color: #68d391;
+    text-align: right;
+    font-weight: 500;
+}
+
+.flight-profit {
+    text-align: right;
+    font-weight: 500;
+}
+
+.flight-profit.positive {
+    color: #68d391;
+}
+
+.flight-profit.negative {
+    color: #fc8181;
+}
+
+.flight-margin {
+    text-align: right;
+    font-weight: 500;
+}
+
+.flight-margin.positive {
+    color: #68d391;
+}
+
+.flight-margin.negative {
+    color: #fc8181;
+}
+
+.flight-date {
+    color: #cbd5e0;
+    font-size: 0.8rem;
+}
+
+.pnl-controls {
+    margin-bottom: 15px;
+}
+
+.pnl-controls .btn {
+    background: #4299e1;
+    border: none;
+    color: white;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.pnl-controls .btn:hover {
+    background: #3182ce;
+}
+
+/* Responsive adjustments for flight history table */
+@media (max-width: 768px) {
+    .flight-header,
+    .flight-row {
+        grid-template-columns: 1fr 1.5fr 1fr 1fr 0.8fr 1fr;
+        font-size: 0.75rem;
+        gap: 5px;
+        padding: 8px 10px;
+    }
+    
+    .pnl-summary {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+}
