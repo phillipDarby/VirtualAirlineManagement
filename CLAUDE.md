@@ -178,6 +178,18 @@ manager.sell_aircraft("aircraft_id")  # Sells at current location
 - ✅ Enhanced Fleet Management UI with action buttons
 - ✅ 15 new API endpoints for aircraft operations
 
+### **✅ COMPLETED: Flight System Fixes (Latest)**
+- ✅ Fixed aircraft markers appearing frozen on map by updating positions instead of recreating
+- ✅ Added time speed acceleration to enhanced aircraft flight progress calculation
+- ✅ Implemented queue-based flight completion system to resolve database locking conflicts
+- ✅ Fixed aircraft count display to include enhanced aircraft in top bar economics
+- ✅ Removed redundant Active Flights section from Routes tab (dedicated Flights tab exists)
+- ✅ Added database timeout handling (10 seconds) to prevent indefinite waiting
+- ✅ Unified flight system - no more legacy vs enhanced flights confusion
+- ✅ Fixed flight status progression from "Departing" → "En Route" → "Arriving" → "Parked"
+- ✅ Added proper error handling for flight attribute mismatches
+- ✅ Implemented immediate aircraft state updates on map when flights complete
+
 ### **Phase 1: Achievement System (Next)**
 - Implement achievement framework with visual rewards
 - Add progression milestones for dopamine-driven engagement
@@ -209,6 +221,24 @@ manager.sell_aircraft("aircraft_id")  # Sells at current location
 - All graphics modes: 2D (Leaflet), 3D (MapTiler), Globe/Simulator (Cesium)
 - 8 AI airlines with Budget/Premium/Aggressive strategies compete dynamically
 - $100B starting capital, 66 airports, 168 routes, 12+ aircraft models
+
+## Recent Technical Fixes & Known Issues
+
+### **✅ RESOLVED: Aircraft Movement & Flight System**
+- **Aircraft Frozen on Map**: Fixed by updating existing marker positions instead of recreating markers
+- **Time Speed Not Working**: Fixed by applying time_speed multiplier to flight progress calculation
+- **Database Lock Conflicts**: Resolved with queue-based flight completion and 10-second timeouts
+- **Aircraft Count Showing 0**: Fixed by including enhanced aircraft in economics display
+- **Flight Status Stuck**: Fixed progression from "Departing" → "En Route" → "Arriving" → "Parked"
+- **Redundant UI Elements**: Removed duplicate Active Flights section from Routes tab
+
+### **Key Technical Details**
+- **Database Connection**: Uses 10-second timeout to prevent indefinite waiting
+- **Flight Progress**: `real_elapsed_time * time_speed` for proper acceleration
+- **Marker Management**: Update existing markers with `setLatLng()` instead of recreating
+- **Flight Completion**: Queue-based system prevents database locking conflicts
+- **Economics API**: Includes both legacy and enhanced aircraft counts
+- **Git Configuration**: Local user identity set, .claude/settings.local.json ignored
 
 ## Getting Started
 1. Run setup commands above to initialize database and enhanced schema
