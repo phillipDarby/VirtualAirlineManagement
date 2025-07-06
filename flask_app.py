@@ -1056,10 +1056,14 @@ def api_economics():
             print(f"Error loading enhanced aircraft count: {e}")
             fleet_size = 0
         
-        # Calculate cash balance from enhanced system (convert to millions for display)
+        # Calculate cash balance from airline_finances table (the actual current balance)
         try:
-            player_profile = enhanced_aircraft_manager.get_player_profile()
-            cash_balance = (player_profile.cash_balance / 1000000) if player_profile else 100.0
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT cash_balance FROM airline_finances ORDER BY date DESC LIMIT 1")
+            latest_balance = cursor.fetchone()
+            cash_balance = (latest_balance[0] / 1000000) if latest_balance else 100.0
+            conn.close()
         except:
             cash_balance = 100.0
         
