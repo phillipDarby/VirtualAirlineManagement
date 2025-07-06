@@ -3859,20 +3859,20 @@ class AircraftTracker {
     showAircraftInfo(aircraft, title, image, imageLoading, details) {
         title.textContent = aircraft.name || aircraft.registration || 'Aircraft Information';
         
-        // Load aircraft image
+        // Load aircraft image - use generic aircraft image
         const aircraftModel = aircraft.model || aircraft.airframeIcao || 'A321';
-        const aircraftImageUrl = `https://aircraft-database.vercel.app/api/aircraft/${aircraftModel.toLowerCase()}/image`;
         
-        image.src = aircraftImageUrl;
+        // Use a reliable generic aircraft image instead of external API
+        image.src = 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=400&h=200&fit=crop';
         image.alt = `${aircraftModel} aircraft`;
         image.onload = () => {
             imageLoading.style.display = 'none';
             image.style.display = 'block';
         };
         image.onerror = () => {
-            // Fallback to a generic aircraft image
-            image.src = 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=400&h=200&fit=crop';
-            image.onload();
+            // If even the fallback fails, hide image loading
+            imageLoading.style.display = 'none';
+            image.style.display = 'none';
         };
         
         // Generate details HTML based on aircraft type
@@ -3943,19 +3943,19 @@ class AircraftTracker {
                 </div>
                 <div class="info-detail-item">
                     <span class="info-detail-label">Location:</span>
-                    <span class="info-detail-value">${aircraft.departure_airport || 'N/A'}</span>
+                    <span class="info-detail-value">${aircraft.current_airport || aircraft.location || aircraft.departure_airport || 'N/A'}</span>
                 </div>
                 <div class="info-detail-item">
                     <span class="info-detail-label">Aircraft Type:</span>
-                    <span class="info-detail-value">${aircraft.airframeIcao || 'Unknown'}</span>
+                    <span class="info-detail-value">${aircraft.model || 'Unknown'}</span>
                 </div>
                 <div class="info-detail-item">
-                    <span class="info-detail-label">Route:</span>
-                    <span class="info-detail-value">${aircraft.departure_airport} → ${aircraft.arrival_airport}</span>
+                    <span class="info-detail-label">Fuel Level:</span>
+                    <span class="info-detail-value">${aircraft.fuel_gallons ? Math.round(aircraft.fuel_gallons) + ' gallons' : (aircraft.fuel_percent ? aircraft.fuel_percent.toFixed(1) + '%' : 'N/A')}</span>
                 </div>
                 <div class="info-detail-item">
-                    <span class="info-detail-label">Frequency:</span>
-                    <span class="info-detail-value">${aircraft.frequency_weekly || 0}/week</span>
+                    <span class="info-detail-label">Condition:</span>
+                    <span class="info-detail-value">${aircraft.condition_percent ? aircraft.condition_percent.toFixed(1) + '%' : 'N/A'}</span>
                 </div>
             `;
         }
