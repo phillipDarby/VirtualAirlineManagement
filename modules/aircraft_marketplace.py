@@ -90,10 +90,32 @@ class AircraftDatabase:
     def __init__(self):
         # Aircraft specifications - only 4 models we have GLB files for
         self.aircraft_specs = {
-            # Only A321 available
+            # Narrow-body aircraft
             "A321": AircraftSpec(
                 "A321", "Airbus", AircraftCategory.NARROW_BODY, 220, 32.9, 3200, 454,
                 8700, 750, 97, 8200, 142.0, 2.3, 2, 1994
+            ),
+            
+            # Long-range wide-body aircraft for transcontinental routes
+            "B777-300ER": AircraftSpec(
+                "B777-300ER", "Boeing", AircraftCategory.WIDE_BODY, 396, 112.0, 7825, 560,
+                47890, 2400, 351, 11500, 375.0, 1.8, 3, 2004
+            ),
+            "B787-9": AircraftSpec(
+                "B787-9", "Boeing", AircraftCategory.WIDE_BODY, 296, 91.0, 7635, 561,
+                33384, 1800, 254, 9800, 292.0, 1.9, 2, 2014
+            ),
+            "A350-900": AircraftSpec(
+                "A350-900", "Airbus", AircraftCategory.WIDE_BODY, 325, 109.0, 8100, 561,
+                37100, 2100, 280, 8200, 317.0, 1.7, 2, 2014
+            ),
+            "B777-200LR": AircraftSpec(
+                "B777-200LR", "Boeing", AircraftCategory.WIDE_BODY, 317, 112.0, 9420, 561,
+                47890, 2300, 347, 11500, 296.0, 1.8, 3, 2006
+            ),
+            "A330-900neo": AircraftSpec(
+                "A330-900neo", "Airbus", AircraftCategory.WIDE_BODY, 287, 109.0, 7200, 561,
+                35300, 1950, 251, 7500, 296.0, 2.0, 2, 2018
             )
         }
 
@@ -235,6 +257,9 @@ class AircraftMarketplace:
                 maintenance_due_hours=maintenance_due_hours,
                 financing_available=financing_available
             ))
+        
+        # Save generated aircraft to database
+        self.save_market_aircraft(market_aircraft)
         
         return market_aircraft
     
@@ -453,8 +478,8 @@ class AircraftMarketplace:
             age_years=market_aircraft.age_years,
             total_flight_hours=market_aircraft.total_flight_hours,
             cycles=market_aircraft.cycles,
-            purchase_price=purchase_price if financing_type != FinancingType.LEASE else market_aircraft.asking_price,
-            current_value=market_aircraft.asking_price,
+            purchase_price=purchase_price if financing_type != FinancingType.LEASE else market_aircraft.asking_price * 1000000,
+            current_value=market_aircraft.asking_price * 1000000,  # Convert millions to dollars for internal storage
             financing_type=financing_type,
             monthly_payment=monthly_payment,
             remaining_payments=remaining_payments,

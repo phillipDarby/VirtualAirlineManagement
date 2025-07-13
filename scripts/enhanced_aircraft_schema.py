@@ -324,28 +324,63 @@ def create_enhanced_aircraft_schema(db_path: str):
             VALUES (1, 'Your Airline', NULL, 100000000000, ?)
         ''', (datetime.now().isoformat(),))
         
-        # Insert base airport costs for major airports
-        base_airport_data = [
-            ('KJFK', 500000, 0.05, 0.02, 1.0, 20, 'John F. Kennedy International - Premium hub'),
-            ('KLAX', 450000, 0.03, 0.01, 1.0, 18, 'Los Angeles International - West Coast hub'),
-            ('KORD', 400000, 0.04, 0.02, 0.95, 15, 'O\'Hare International - Central hub'),
-            ('KIAH', 350000, 0.02, 0.03, 0.9, 12, 'Houston Intercontinental - Energy hub'),
-            ('KATL', 380000, 0.03, 0.02, 0.95, 16, 'Hartsfield-Jackson - Southeast hub'),
-            ('KDEN', 320000, 0.01, 0.04, 0.85, 14, 'Denver International - Mountain hub'),
-            ('KSEA', 360000, 0.02, 0.01, 0.9, 13, 'Seattle-Tacoma - Pacific Northwest hub'),
-            ('KMIA', 330000, 0.03, 0.01, 0.9, 11, 'Miami International - Latin America hub'),
-            ('KBOS', 400000, 0.04, 0.02, 0.95, 12, 'Boston Logan - Northeast hub'),
-            ('KLAS', 280000, 0.0, 0.02, 0.8, 10, 'McCarran International - Desert hub')
-        ]
         
-        cursor.executemany('''
-            INSERT OR IGNORE INTO base_airport_costs 
-            (airport_code, monthly_cost, maintenance_discount, fuel_discount, crew_availability, airport_capacity, description)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', base_airport_data)
         
-        # Insert sample airport aircraft values (this would be expanded with real data)
-        sample_values = [
+        # Insert comprehensive airport aircraft values for all airports and aircraft types
+        # Get all airports from the database (handle case where airports table doesn't exist yet)
+        try:
+            cursor.execute('SELECT icao FROM airports')
+            all_airports = [row[0] for row in cursor.fetchall()]
+        except sqlite3.OperationalError:
+            print("⚠️ Airports table not found, using default airport list")
+            # Use a comprehensive list of common airports if airports table doesn't exist
+            all_airports = [
+                'KJFK', 'KLAX', 'KORD', 'KATL', 'KIAH', 'KDEN', 'KPHX', 'KSEA', 'KMIA', 'KBOS',
+                'EGLL', 'EGGW', 'EGKK', 'LFPG', 'EDDF', 'EHAM', 'LIRF', 'LEMD', 'EIDW', 'ESSA',
+                'RJTT', 'RJAA', 'RKSI', 'VHHH', 'WSSS', 'YMML', 'YSSY', 'NZAA', 'ZBAA', 'ZSPD',
+                'OMDB', 'OTHH', 'OERK', 'LTFM', 'LTBA', 'UUEE', 'CYYZ', 'CYVR', 'CYUL', 'SBGR',
+                'SAEZ', 'SCEL', 'FACT', 'FAJS', 'HECA', 'VIDP', 'VECC', 'VOMM', 'VTBS', 'WIII'
+            ]
+        
+        if not all_airports:
+            print("⚠️ No airports found, using minimal default list")
+            all_airports = ['KJFK', 'KLAX', 'EGLL', 'LFPG', 'RJTT']
+        
+        # Common aircraft models in the game
+        aircraft_models = ['A320', 'A321', 'A330', 'A350', 'B737', 'B737 MAX 8', 'B777', 'B787', 'Embraer E175', 'ATR 72-600']
+        
+        # Generate airport values for all combinations
+        import random
+        airport_values = []
+        
+        for airport in all_airports:
+            for model in aircraft_models:
+                # Base multipliers vary by region and airport type
+                if airport.startswith('K'):  # US airports
+                    base_multiplier = random.uniform(0.95, 1.15)
+                    demand_factor = random.uniform(0.9, 1.2)
+                    maintenance_multiplier = random.uniform(0.9, 1.1)
+                elif airport.startswith('E'):  # European airports
+                    base_multiplier = random.uniform(1.0, 1.1)
+                    demand_factor = random.uniform(0.95, 1.15)
+                    maintenance_multiplier = random.uniform(0.95, 1.05)
+                elif airport.startswith('Z'):  # Chinese airports
+                    base_multiplier = random.uniform(0.85, 1.05)
+                    demand_factor = random.uniform(0.8, 1.1)
+                    maintenance_multiplier = random.uniform(1.0, 1.2)
+                elif airport.startswith('C'):  # Canadian airports
+                    base_multiplier = random.uniform(0.9, 1.05)
+                    demand_factor = random.uniform(0.85, 1.1)
+                    maintenance_multiplier = random.uniform(0.95, 1.15)
+                else:  # Other international airports
+                    base_multiplier = random.uniform(0.8, 1.1)
+                    demand_factor = random.uniform(0.75, 1.05)
+                    maintenance_multiplier = random.uniform(1.0, 1.3)
+                
+                airport_values.append((airport, model, round(base_multiplier, 3), round(demand_factor, 3), round(maintenance_multiplier, 3)))
+        
+        # Also add the original sample values for consistency
+        premium_values = [
             ('KJFK', 'A321', 1.1, 1.2, 0.95),  # High value, high demand, low maintenance cost
             ('KLAX', 'A321', 1.05, 1.1, 1.0),
             ('KORD', 'A321', 1.0, 1.0, 1.0),   # Baseline
@@ -353,11 +388,15 @@ def create_enhanced_aircraft_schema(db_path: str):
             ('KATL', 'A321', 1.02, 1.05, 0.98),
         ]
         
+        all_values = premium_values + airport_values
+        
         cursor.executemany('''
-            INSERT OR IGNORE INTO airport_aircraft_values 
+            INSERT OR REPLACE INTO airport_aircraft_values 
             (airport_code, aircraft_model, base_value_multiplier, demand_factor, maintenance_cost_multiplier)
             VALUES (?, ?, ?, ?, ?)
-        ''', sample_values)
+        ''', all_values)
+        
+        print(f"✅ Created airport values for {len(all_values)} airport/aircraft combinations")
         
         conn.commit()
         print("✅ Enhanced aircraft management schema created successfully!")
@@ -395,6 +434,29 @@ def migrate_existing_data(db_path: str):
         if not cursor.fetchone():
             print("📝 No existing aircraft data to migrate")
             return True
+        
+        # First, fix any corrupted current_value in owned_aircraft table
+        print("🔧 Fixing corrupted aircraft values...")
+        cursor.execute('''
+            UPDATE owned_aircraft 
+            SET current_value = purchase_price * 0.8 
+            WHERE current_value < 10000 AND purchase_price > 1000000
+        ''')
+        fixed_count = cursor.rowcount
+        if fixed_count > 0:
+            print(f"✅ Fixed {fixed_count} corrupted aircraft values")
+        
+        # Also fix corrupted values in aircraft table if it exists
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='aircraft'")
+        if cursor.fetchone():
+            cursor.execute('''
+                UPDATE aircraft 
+                SET current_value = purchase_price * 0.8 
+                WHERE current_value < 10000 AND purchase_price > 1000000
+            ''')
+            fixed_aircraft_count = cursor.rowcount
+            if fixed_aircraft_count > 0:
+                print(f"✅ Fixed {fixed_aircraft_count} corrupted values in aircraft table")
         
         # Migrate data from owned_aircraft to new aircraft table
         cursor.execute('''
@@ -455,6 +517,95 @@ def migrate_existing_data(db_path: str):
         
     except Exception as e:
         print(f"❌ Data migration failed: {e}")
+        conn.rollback()
+        return False
+    
+    finally:
+        conn.close()
+
+def regenerate_airport_values(db_path: str):
+    """Regenerate airport values after airports table is populated"""
+    
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    
+    try:
+        print("🔄 Regenerating airport values with full airport list...")
+        
+        # Get all airports from the database
+        try:
+            cursor.execute('SELECT icao FROM airports')
+            all_airports = [row[0] for row in cursor.fetchall()]
+        except sqlite3.OperationalError:
+            print("⚠️ Airports table still not found")
+            return False
+        
+        if not all_airports:
+            print("⚠️ No airports found in database")
+            return False
+        
+        print(f"📍 Found {len(all_airports)} airports in database")
+        
+        # Common aircraft models in the game
+        aircraft_models = ['A320', 'A321', 'A330', 'A350', 'B737', 'B737 MAX 8', 'B777', 'B787', 'Embraer E175', 'ATR 72-600']
+        
+        # Clear existing airport values
+        cursor.execute('DELETE FROM airport_aircraft_values')
+        
+        # Generate airport values for all combinations
+        import random
+        airport_values = []
+        
+        for airport in all_airports:
+            for model in aircraft_models:
+                # Base multipliers vary by region and airport type
+                if airport.startswith('K'):  # US airports
+                    base_multiplier = random.uniform(0.95, 1.15)
+                    demand_factor = random.uniform(0.9, 1.2)
+                    maintenance_multiplier = random.uniform(0.9, 1.1)
+                elif airport.startswith('E'):  # European airports
+                    base_multiplier = random.uniform(1.0, 1.1)
+                    demand_factor = random.uniform(0.95, 1.15)
+                    maintenance_multiplier = random.uniform(0.95, 1.05)
+                elif airport.startswith('Z'):  # Chinese airports
+                    base_multiplier = random.uniform(0.85, 1.05)
+                    demand_factor = random.uniform(0.8, 1.1)
+                    maintenance_multiplier = random.uniform(1.0, 1.2)
+                elif airport.startswith('C'):  # Canadian airports
+                    base_multiplier = random.uniform(0.9, 1.05)
+                    demand_factor = random.uniform(0.85, 1.1)
+                    maintenance_multiplier = random.uniform(0.95, 1.15)
+                else:  # Other international airports
+                    base_multiplier = random.uniform(0.8, 1.1)
+                    demand_factor = random.uniform(0.75, 1.05)
+                    maintenance_multiplier = random.uniform(1.0, 1.3)
+                
+                airport_values.append((airport, model, round(base_multiplier, 3), round(demand_factor, 3), round(maintenance_multiplier, 3)))
+        
+        # Also add the original premium values for consistency
+        premium_values = [
+            ('KJFK', 'A321', 1.1, 1.2, 0.95),  # High value, high demand, low maintenance cost
+            ('KLAX', 'A321', 1.05, 1.1, 1.0),
+            ('KORD', 'A321', 1.0, 1.0, 1.0),   # Baseline
+            ('KIAH', 'A321', 0.95, 0.9, 1.05),
+            ('KATL', 'A321', 1.02, 1.05, 0.98),
+        ]
+        
+        all_values = premium_values + airport_values
+        
+        cursor.executemany('''
+            INSERT OR REPLACE INTO airport_aircraft_values 
+            (airport_code, aircraft_model, base_value_multiplier, demand_factor, maintenance_cost_multiplier)
+            VALUES (?, ?, ?, ?, ?)
+        ''', all_values)
+        
+        print(f"✅ Regenerated airport values for {len(all_values)} airport/aircraft combinations")
+        
+        conn.commit()
+        return True
+        
+    except Exception as e:
+        print(f"❌ Airport values regeneration failed: {e}")
         conn.rollback()
         return False
     

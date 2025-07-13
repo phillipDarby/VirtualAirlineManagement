@@ -159,22 +159,13 @@ class EnhancedAircraftManager:
         finally:
             conn.close()
     
-    def update_base_airport(self, new_airport: str) -> bool:
+    def update_base_airport(self, new_airport: str, monthly_cost: float) -> bool:
         """Change player's base airport"""
         conn = self._get_connection()
         cursor = conn.cursor()
         
         try:
-            # Get base airport cost
-            cursor.execute("SELECT monthly_cost FROM base_airport_costs WHERE airport_code = ?", (new_airport,))
-            cost_row = cursor.fetchone()
-            
-            if not cost_row:
-                return False
-            
-            base_cost = cost_row[0]
-            
-            # Update player profile
+            # Update player profile with the provided cost
             cursor.execute('''
                 UPDATE player_profile 
                 SET base_airport = ?, 
@@ -182,7 +173,7 @@ class EnhancedAircraftManager:
                     base_airport_changed_date = ?,
                     cash_balance = cash_balance - ?
                 WHERE id = 1
-            ''', (new_airport, base_cost, datetime.now().isoformat(), base_cost))
+            ''', (new_airport, monthly_cost, datetime.now().isoformat(), monthly_cost))
             
             conn.commit()
             return True
@@ -382,9 +373,56 @@ class EnhancedAircraftManager:
             conn.close()
     
     # Flight Management
+    def create_flight_with_validation(self, aircraft_id: str, origin: str, destination: str, 
+                     passengers: int = 0, ticket_price: float = 200.0) -> tuple[bool, str, Optional[str]]:
+        """Create a new flight with detailed validation feedback"""
+        aircraft = self.get_aircraft_by_id(aircraft_id)
+        
+        if not aircraft:
+            return False, f"Aircraft {aircraft_id} not found", None
+            
+        if aircraft.state != "parked":
+            return False, f"Aircraft is currently {aircraft.state}, must be parked to create flights", None
+            
+        if aircraft.current_airport != origin:
+            return False, f"Aircraft is at {aircraft.current_airport}, not at origin {origin}", None
+        
+        # Check if aircraft already has an active or scheduled flight
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "SELECT id, status, destination_airport FROM flights WHERE aircraft_id = ? AND status IN ('scheduled', 'active')",
+                (aircraft_id,)
+            )
+            existing_flight = cursor.fetchone()
+            if existing_flight:
+                return False, f"Aircraft already has a {existing_flight[1]} flight to {existing_flight[2]}", None
+        finally:
+            conn.close()
+        
+        # Calculate flight parameters for validation
+        distance_nm = self._calculate_distance(origin, destination)
+        if distance_nm > aircraft.max_range:
+            return False, f"Route distance ({distance_nm} nm) exceeds aircraft range ({aircraft.max_range} nm)", None
+        
+        duration_hours = distance_nm / aircraft.cruise_speed
+        fuel_required = duration_hours * aircraft.fuel_burn_per_hour
+        
+        if fuel_required > aircraft.fuel_gallons:
+            return False, f"Insufficient fuel: need {fuel_required:.0f} gallons, have {aircraft.fuel_gallons:.0f}", None
+        
+        # Create the flight using existing method
+        flight_id = self._create_flight_internal(aircraft_id, origin, destination, passengers, ticket_price, distance_nm, duration_hours, fuel_required)
+        
+        if flight_id:
+            return True, "Flight created successfully", flight_id
+        else:
+            return False, "Database error during flight creation", None
+
     def create_flight(self, aircraft_id: str, origin: str, destination: str, 
                      passengers: int = 0, ticket_price: float = 200.0) -> Optional[str]:
-        """Create a new flight"""
+        """Create a new flight (legacy method for backward compatibility)"""
         aircraft = self.get_aircraft_by_id(aircraft_id)
         print(f"DEBUG: Aircraft found: {aircraft is not None}")
         if aircraft:
@@ -394,6 +432,21 @@ class EnhancedAircraftManager:
         if not aircraft or aircraft.state != "parked" or aircraft.current_airport != origin:
             print(f"DEBUG: Initial checks failed")
             return None
+        
+        # Check if aircraft already has an active or scheduled flight
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "SELECT id, status FROM flights WHERE aircraft_id = ? AND status IN ('scheduled', 'active')",
+                (aircraft_id,)
+            )
+            existing_flight = cursor.fetchone()
+            if existing_flight:
+                print(f"DEBUG: Aircraft already has {existing_flight[1]} flight: {existing_flight[0]}")
+                return None
+        finally:
+            conn.close()
         
         # Calculate flight parameters
         distance_nm = self._calculate_distance(origin, destination)
@@ -442,6 +495,14 @@ class EnhancedAircraftManager:
             ''', (flight_id, now, aircraft_id))
             
             conn.commit()
+            
+            # Automatically start the flight immediately after creation
+            print(f"🚀 Auto-starting flight {flight_number}")
+            if self.start_flight(flight_id):
+                print(f"✅ Flight {flight_number} is now active and flying")
+            else:
+                print(f"⚠️ Flight {flight_number} created but failed to auto-start")
+            
             return flight_id
             
         except Exception as e:
@@ -514,12 +575,12 @@ class EnhancedAircraftManager:
                 WHERE id = ?
             ''', ("cancelled", now, flight_id))
             
-            # Update aircraft state
+            # Update aircraft state - set to parked at current location
             cursor.execute('''
                 UPDATE aircraft 
                 SET state = ?, current_flight_id = NULL, last_updated = ?
                 WHERE id = ?
-            ''', ("returning", now, aircraft_id))
+            ''', ("parked", now, aircraft_id))
             
             conn.commit()
             return True
@@ -669,10 +730,51 @@ class EnhancedAircraftManager:
     
     # Utility functions
     def _calculate_distance(self, origin: str, destination: str) -> int:
-        """Calculate distance between airports (simplified)"""
-        # This is a simplified calculation - return a reasonable distance for testing
-        # In a real implementation, you'd get actual airport coordinates
-        return 800  # Default 800 nm - well within A321 range
+        """Calculate great circle distance between airports in nautical miles"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Get origin airport coordinates
+            cursor.execute("SELECT latitude, longitude FROM airports WHERE icao = ?", (origin,))
+            origin_coords = cursor.fetchone()
+            
+            # Get destination airport coordinates
+            cursor.execute("SELECT latitude, longitude FROM airports WHERE icao = ?", (destination,))
+            dest_coords = cursor.fetchone()
+            
+            if not origin_coords or not dest_coords:
+                print(f"⚠️ Could not find coordinates for {origin} or {destination}")
+                return 800  # Default fallback distance
+            
+            # Use Haversine formula for great circle distance
+            lat1, lon1 = math.radians(origin_coords[0]), math.radians(origin_coords[1])
+            lat2, lon2 = math.radians(dest_coords[0]), math.radians(dest_coords[1])
+            
+            dlat = lat2 - lat1
+            dlon = lon2 - lon1
+            
+            # Handle longitude wrapping (choose shorter path)
+            if abs(dlon) > math.pi:
+                if dlon > 0:
+                    dlon = dlon - 2 * math.pi
+                else:
+                    dlon = dlon + 2 * math.pi
+            
+            a = math.sin(dlat/2)**2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon/2)**2
+            c = 2 * math.asin(math.sqrt(a))
+            
+            # Earth radius in nautical miles
+            distance_nm = int(3440.065 * c)
+            
+            print(f"✈️ Distance {origin} → {destination}: {distance_nm} nm")
+            return distance_nm
+            
+        except Exception as e:
+            print(f"❌ Error calculating distance {origin} → {destination}: {e}")
+            return 800  # Fallback
+        finally:
+            conn.close()
     
     def get_base_airport_costs(self) -> List[Dict]:
         """Get available base airports and their costs"""
@@ -681,8 +783,14 @@ class EnhancedAircraftManager:
         
         try:
             cursor.execute('''
-                SELECT * FROM base_airport_costs 
-                ORDER BY monthly_cost
+                SELECT icao as airport_code, name || ', ' || city as description, 
+                       CASE 
+                           WHEN hub_size = 'large' THEN 50000
+                           WHEN hub_size = 'medium' THEN 25000
+                           ELSE 10000
+                       END as monthly_cost
+                FROM airports 
+                ORDER BY monthly_cost, airport_code
             ''')
             rows = cursor.fetchall()
             
@@ -736,7 +844,20 @@ class EnhancedAircraftManager:
                 print(f"Aircraft {owned_aircraft_id} not found in owned_aircraft table")
                 return False
             
-            # Insert into enhanced aircraft table
+            # Get proper aircraft specifications from marketplace database
+            from modules.aircraft_marketplace import AircraftDatabase
+            aircraft_db = AircraftDatabase()
+            model = owned_row['model']
+            spec = aircraft_db.get_spec(model)
+            
+            if not spec:
+                print(f"⚠️ No specification found for {model}, using default A321 specs")
+                # Fallback to A321 specs if model not found
+                spec = aircraft_db.get_spec('A321')
+            
+            print(f"✈️ Adding {model} with {spec.max_range:,} nm range, {spec.passenger_capacity} passengers")
+            
+            # Insert into enhanced aircraft table with proper specifications
             cursor.execute('''
                 INSERT INTO aircraft (
                     id, registration, model, manufacturer, category,
@@ -750,17 +871,17 @@ class EnhancedAircraftManager:
                 owned_row['id'],
                 f"N{owned_row['id'][-4:]}",  # Generate unique registration from last 4 chars
                 owned_row['model'],
-                'Airbus' if owned_row['model'].startswith('A') else 'Boeing',
-                'narrow_body',
-                220,  # Default passenger capacity
-                32.9,  # Default cargo capacity
-                3200,  # Default max range
-                454,  # Default cruise speed
-                8700,  # Default fuel capacity
-                750,  # Default fuel burn per hour
-                97,  # Default MTOW
-                8200,  # Default runway length required
-                2,  # Default crew required
+                spec.manufacturer,
+                spec.category.value,
+                spec.passenger_capacity,
+                spec.cargo_capacity,
+                spec.max_range,
+                spec.cruise_speed,
+                spec.fuel_capacity,
+                spec.fuel_burn_per_hour,
+                spec.mtow,
+                spec.runway_length_required,
+                spec.crew_required,
                 owned_row['purchase_price'],
                 owned_row['current_value'],
                 owned_row['financing_type'],
@@ -771,7 +892,7 @@ class EnhancedAircraftManager:
                 dict(owned_row).get('total_flight_hours', 0),
                 dict(owned_row).get('cycles', 0),
                 base_airport,  # Place at base airport
-                8700 * 0.8,  # 80% fuel
+                spec.fuel_capacity * 0.8,  # 80% fuel based on actual capacity
                 datetime.now().isoformat()
             ))
             

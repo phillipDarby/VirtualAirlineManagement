@@ -8,7 +8,7 @@
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     
-    <!-- MapTiler SDK CSS -->
+    <!-- MapTiler SDK CSS (required for Globe Mode) -->
     <link href="https://cdn.maptiler.com/maptiler-sdk-js/v3.2.0/maptiler-sdk.css" rel="stylesheet" />
     
     <!-- Custom CSS -->
@@ -59,11 +59,6 @@
             </div>
             
             
-            <div class="control-group">
-                <button id="toggle-weather" class="btn btn-secondary active" title="Toggle Weather">
-                    <i class="fas fa-cloud"></i>
-                </button>
-            </div>
             
             <div class="control-group">
                 <button id="toggle-legend" class="btn btn-secondary" title="Toggle Legend">
@@ -97,11 +92,6 @@
                 </button>
             </div>
             
-            <div class="control-group">
-                <button id="start-flight-simulator" class="btn btn-secondary" title="Flight Simulator">
-                    <i class="fas fa-fighter-jet"></i>
-                </button>
-            </div>
             
             
             <div class="control-group">
@@ -116,37 +106,17 @@
         <div class="main-content">
             <!-- Map Container (Always Visible) -->
             <div id="map" class="map-container">
-                <!-- 3D Flight Mode Toggle -->
-                <div class="map-3d-controls">
-                    <button id="toggle-3d-flight" class="btn btn-secondary">
-                        <i class="fas fa-cube"></i> 3D Flight Mode
-                    </button>
+                <!-- Map Mode Controls -->
+                <div class="map-mode-controls">
                     <button id="toggle-globe-mode" class="btn btn-secondary">
-                        <i class="fas fa-globe"></i> Globe Flight Mode
+                        <i class="fas fa-globe"></i> Globe Mode
                     </button>
                     <button id="toggle-2d-map" class="btn btn-secondary active" style="display: none;">
                         <i class="fas fa-map"></i> 2D Map
                     </button>
-                    <button id="toggle-free-camera" class="btn btn-secondary" style="display: none;">
-                        <i class="fas fa-video"></i> Free Camera
-                    </button>
                 </div>
             </div>
             
-            <!-- 3D Flight Viewer -->
-            <div id="flight-3d-viewer" class="flight-3d-viewer" style="display: none;">
-                <div id="flight-3d-container" class="flight-3d-container">
-                    <div class="aircraft-3d-loading">
-                        <i class="fas fa-spinner fa-spin"></i> Loading 3D Flight View...
-                    </div>
-                </div>
-                <!-- 3D Exit Button -->
-                <div class="flight-3d-exit">
-                    <button id="exit-3d-mode" class="btn btn-danger">
-                        <i class="fas fa-times"></i> Exit 3D Mode
-                    </button>
-                </div>
-            </div>
             
             <!-- Globe Flight Mode Viewer -->
             <div id="globe-flight-viewer" class="globe-flight-viewer" style="display: none;">
@@ -517,24 +487,6 @@
                     <i class="fas fa-parking" style="color: #FFC107;"></i> Parked
                 </div>
             </div>
-            <div class="legend-section weather-legend">
-                <div class="legend-title">Weather</div>
-                <div class="legend-item">
-                    <i class="fas fa-cloud-rain" style="color: #4A90E2;"></i> Rain
-                </div>
-                <div class="legend-item">
-                    <i class="fas fa-bolt" style="color: #FFD700;"></i> Storm
-                </div>
-                <div class="legend-item">
-                    <i class="fas fa-snowflake" style="color: #E8F4FD;"></i> Snow
-                </div>
-                <div class="legend-item">
-                    <i class="fas fa-smog" style="color: #B0BEC5;"></i> Fog
-                </div>
-                <div class="legend-item">
-                    <i class="fas fa-wind" style="color: #FFC107;"></i> Wind
-                </div>
-            </div>
             <div class="legend-section ai-routes-legend">
                 <div class="legend-title">AI Competitor Routes</div>
                 <div class="legend-item">
@@ -590,10 +542,6 @@
                             <div class="feature-item">
                                 <i class="fas fa-video"></i>
                                 <span>Follow flights with smart camera</span>
-                            </div>
-                            <div class="feature-item">
-                                <i class="fas fa-cloud"></i>
-                                <span>Handle weather challenges</span>
                             </div>
                             <div class="feature-item">
                                 <i class="fas fa-chart-line"></i>
@@ -699,46 +647,8 @@
                         <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Goal:</strong> With $250M starting capital, target 10-15% ROI for sustainable growth!</p>
                     </div>
 
-                    <div class="tutorial-step" data-step="5">
-                        <div class="tutorial-icon">
-                            <i class="fas fa-cloud-rain"></i>
-                        </div>
-                        <h2>Weather Challenges</h2>
-                        <p>Real-world weather adds unpredictability to your operations. Monitor these conditions:</p>
-                        <div class="weather-types">
-                            <div class="weather-item">
-                                <i class="fas fa-cloud-rain" style="color: #4A90E2;"></i>
-                                <div>
-                                    <strong>Rain</strong>
-                                    <p>Moderate impact on visibility and landing conditions</p>
-                                </div>
-                            </div>
-                            <div class="weather-item">
-                                <i class="fas fa-bolt" style="color: #FFD700;"></i>
-                                <div>
-                                    <strong>Storms</strong>
-                                    <p>Severe weather may force diversions and delays</p>
-                                </div>
-                            </div>
-                            <div class="weather-item">
-                                <i class="fas fa-smog" style="color: #B0BEC5;"></i>
-                                <div>
-                                    <strong>Fog</strong>
-                                    <p>Reduces visibility, may cause approach delays</p>
-                                </div>
-                            </div>
-                            <div class="weather-item">
-                                <i class="fas fa-wind" style="color: #FFC107;"></i>
-                                <div>
-                                    <strong>Strong Winds</strong>
-                                    <p>Creates turbulence, affects fuel efficiency</p>
-                                </div>
-                            </div>
-                        </div>
-                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Strategy:</strong> Weather changes every 2-5 minutes, plan flexible operations!</p>
-                    </div>
 
-                    <div class="tutorial-step" data-step="6">
+                    <div class="tutorial-step" data-step="5">
                         <div class="tutorial-icon">
                             <i class="fas fa-tachometer-alt"></i>
                         </div>
@@ -777,7 +687,7 @@
                                 <i class="fas fa-route"></i>
                                 <div>
                                     <strong>Icon Buttons</strong>
-                                    <p>Routes, weather, panel toggles (hover for tooltips)</p>
+                                    <p>Routes, panel toggles (hover for tooltips)</p>
                                 </div>
                             </div>
                         </div>
@@ -787,7 +697,7 @@
                         </div>
                     </div>
 
-                    <div class="tutorial-step" data-step="7">
+                    <div class="tutorial-step" data-step="6">
                         <div class="tutorial-icon">
                             <i class="fas fa-cube"></i>
                         </div>
@@ -795,17 +705,10 @@
                         <p>Experience immersive flight tracking across all viewing modes with enhanced camera controls:</p>
                         <div class="feature-showcase">
                             <div class="showcase-item">
-                                <i class="fas fa-globe"></i>
-                                <div>
-                                    <strong>3D Terrain View</strong>
-                                    <p>Realistic 3D landscapes with detailed aircraft models</p>
-                                </div>
-                            </div>
-                            <div class="showcase-item">
                                 <i class="fas fa-video"></i>
                                 <div>
                                     <strong>Smart Camera Following</strong>
-                                    <p>Camera automatically follows selected flights in 2D, 3D, and Globe modes</p>
+                                    <p>Camera automatically follows selected flights in 2D and Globe modes</p>
                                 </div>
                             </div>
                             <div class="showcase-item">
@@ -825,12 +728,12 @@
                         </div>
                         <div class="tutorial-feature-highlight" style="background: #2d3748; padding: 10px; border-radius: 5px; margin: 10px 0;">
                             <i class="fas fa-camera" style="color: #4CAF50;"></i>
-                            <strong>Enhanced Tracking:</strong> Camera now follows selected flights in ALL modes - 2D, 3D, and Globe views!
+                            <strong>Enhanced Tracking:</strong> Camera now follows selected flights in ALL modes - 2D and Globe views!
                         </div>
-                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Tip:</strong> Switch between 2D/3D/Globe modes while tracking - camera follows seamlessly!</p>
+                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Tip:</strong> Switch between 2D/Globe modes while tracking - camera follows seamlessly!</p>
                     </div>
 
-                    <div class="tutorial-step" data-step="8">
+                    <div class="tutorial-step" data-step="7">
                         <div class="tutorial-icon">
                             <i class="fas fa-exchange-alt"></i>
                         </div>
@@ -865,7 +768,7 @@
                         <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Strategy:</strong> Start leasing, then buy profitable aircraft as cash grows!</p>
                     </div>
 
-                    <div class="tutorial-step" data-step="9">
+                    <div class="tutorial-step" data-step="8">
                         <div class="tutorial-icon">
                             <i class="fas fa-globe-americas"></i>
                         </div>
@@ -899,7 +802,7 @@
                         <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Strategy:</strong> Mix short-haul (high frequency) with long-haul (high margin) routes!</p>
                     </div>
 
-                    <div class="tutorial-step" data-step="10">
+                    <div class="tutorial-step" data-step="9">
                         <div class="tutorial-icon">
                             <i class="fas fa-users"></i>
                         </div>
@@ -933,7 +836,7 @@
                         <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Strategy:</strong> Higher frequency on profitable routes maximizes load factor utilization!</p>
                     </div>
 
-                    <div class="tutorial-step" data-step="11">
+                    <div class="tutorial-step" data-step="10">
                         <div class="tutorial-icon">
                             <i class="fas fa-trophy"></i>
                         </div>
@@ -967,7 +870,7 @@
                         <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Strategy:</strong> Monitor AI moves and adapt pricing/routes to stay competitive!</p>
                     </div>
 
-                    <div class="tutorial-step" data-step="12">
+                    <div class="tutorial-step" data-step="11">
                         <div class="tutorial-icon">
                             <i class="fas fa-trophy"></i>
                         </div>
@@ -1040,25 +943,6 @@
             </div>
         </div>
 
-        <!-- Large 3D Model Popup -->
-        <div id="large-3d-popup" class="large-3d-popup" style="display: none;">
-            <div class="large-3d-content">
-                <div class="large-3d-header">
-                    <h3 id="large-3d-title">Aircraft 3D View</h3>
-                    <button id="close-large-3d" class="btn btn-danger">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-                <div id="large-3d-container" class="large-3d-container">
-                    <div class="loading-indicator">
-                        <i class="fas fa-spinner fa-spin"></i> Loading 3D model...
-                    </div>
-                </div>
-                <div id="large-3d-info" class="large-3d-info">
-                    <p>Loading aircraft information...</p>
-                </div>
-            </div>
-        </div>
     </div>
 
     <!-- Scripts -->
@@ -1066,10 +950,11 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
     <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer/dist/model-viewer.min.js"></script>
     
-    <!-- MapTiler SDK and 3D Support -->
+    <script src="https://cdn.jsdelivr.net/npm/lil-gui@0.19"></script>
+    
+    <!-- MapTiler SDK (required for Globe Mode) -->
     <script src="https://cdn.maptiler.com/maptiler-sdk-js/v3.2.0/maptiler-sdk.umd.min.js"></script>
     <script src="https://cdn.maptiler.com/maptiler-3d/v2.0.2/maptiler-3d.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/lil-gui@0.19"></script>
 
     <!-- Enhanced Aircraft Management Modals -->
     

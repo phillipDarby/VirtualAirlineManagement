@@ -15,6 +15,9 @@ Transform from a startup airline to the world's largest aviation empire, competi
 - **66 Major Airports**: Real-world airports across all continents
 - **168 Available Routes**: City-pair connections with realistic demand modeling
 - **Real-time Flight Tracking**: Live 3D flight paths with curved trajectories
+- **Great Circle Flight Paths**: Realistic spherical navigation matching real airline routes
+- **Trans-Pacific Edge Wrapping**: Seamless aircraft visualization crossing International Date Line
+- **Long-Range Aircraft**: Boeing 777-200LR (9,420nm), A350-900 (8,100nm), B787-9 (7,635nm)
 - **Dynamic Weather System**: Rain, storms, fog affecting operations every 2-5 minutes
 - **Multiple Graphics Modes**: 2D (Leaflet), 3D (MapTiler), Globe/Simulator (Cesium)
 - **Smart Camera Following**: Automatic tracking across all viewing modes
@@ -141,6 +144,29 @@ VirtualAirlineManagement/
 
 ## Key Development Patterns
 
+### **🚨 CRITICAL: Database Schema Consistency First Priority**
+**NEVER apply temporary fixes to database values. ALWAYS fix the root cause in schema/migration scripts.**
+
+**Example of WRONG approach:**
+```python
+# ❌ BAD: Temporary fix that won't persist after game reset
+cursor.execute('UPDATE aircraft SET current_value = ? WHERE id = ?', (60000000, 'A321_4867'))
+```
+
+**Example of CORRECT approach:**
+```python
+# ✅ GOOD: Fix the schema/migration script that causes the issue
+# Update scripts/enhanced_aircraft_schema.py to generate proper airport values for ALL airports
+# This ensures the fix persists after game resets and applies to all future aircraft
+```
+
+**Schema Consistency Rules:**
+1. **All fixes must be applied to schema creation scripts** (`scripts/enhanced_aircraft_schema.py`)
+2. **Database migrations must handle ALL edge cases** (76 airports × 10 aircraft models = 760+ combinations)
+3. **Never manually patch individual records** - fix the underlying data generation logic
+4. **Test fixes survive game reset** - run `uv run python scripts/enhanced_aircraft_schema.py` to verify
+5. **Global scope fixes over individual fixes** - if one aircraft has wrong values, ALL aircraft likely have the same issue
+
 ### **Configuration Access**
 ```python
 from core.config_manager import ConfigManager
@@ -202,6 +228,18 @@ manager.sell_aircraft("aircraft_id")  # Sells at current location
 - ✅ Added proper error handling for flight attribute mismatches
 - ✅ Implemented immediate aircraft state updates on map when flights complete
 
+### **✅ COMPLETED: Great Circle Navigation & Trans-Pacific Edge Wrapping** ⭐ NEW!
+- ✅ **Great Circle Flight Paths**: Replaced 2D Bezier curves with proper spherical interpolation using Haversine formula
+- ✅ **Realistic Route Calculation**: LAX→Beijing now flies over Pacific/Alaska (5,419nm) instead of Europe
+- ✅ **Trans-Pacific Edge Wrapping**: Aircraft seamlessly disappear at right edge, reappear on left edge crossing International Date Line
+- ✅ **Long-Range Aircraft Fleet**: Added B777-200LR (9,420nm), A350-900 (8,100nm), B787-9 (7,635nm), B777-300ER (7,825nm), A330-900neo (7,200nm)
+- ✅ **Accurate Aircraft Specifications**: Fixed hardcoded A321 specs bug - all aircraft now use proper marketplace specifications
+- ✅ **Map Bounds Optimization**: Eliminated gray areas while maintaining global coverage [-55°, +60°] with full tile coverage
+- ✅ **Seamless Longitude Wrapping**: Perfect visual continuity at ±180° (175° → -175° with zero gap/delay)
+- ✅ **Enhanced Flight Creation**: Flights auto-start immediately (no confusing scheduled→active workflow)
+- ✅ **Cancellation State Fix**: Aircraft remain visible on map when flights cancelled (properly set to parked state)
+- ✅ **Edge Wrapping Algorithm**: Intelligent detection at lon > 170° with seamless position calculation for trans-Pacific routes
+
 ### **Phase 1: Achievement System (Next)**
 - Implement achievement framework with visual rewards
 - Add progression milestones for dopamine-driven engagement
@@ -253,6 +291,30 @@ manager.sell_aircraft("aircraft_id")  # Sells at current location
 - **Aircraft Count Showing 0**: Fixed by including enhanced aircraft in economics display
 - **Flight Status Stuck**: Fixed progression from "Departing" → "En Route" → "Arriving" → "Parked"
 - **Redundant UI Elements**: Removed duplicate Active Flights section from Routes tab
+
+### **✅ RESOLVED: Aircraft Selling Price $0.0M Bug (Schema Consistency Case Study)**
+- **Problem**: Aircraft selling prices showed $0.0M instead of realistic values like $45M
+- **Root Cause**: Multiple interconnected issues in reset process and schema application
+- **Issue 1**: `airport_aircraft_values` table only had 5 US airports, but game has 76 global airports
+- **Issue 2**: Enhanced aircraft schema script failed during reset because `airports` table didn't exist yet
+- **Issue 3**: Purchase logic stored values inconsistently (millions vs actual dollars)
+- **Issue 4**: Value corruption when $78M became $78 due to unit conversion errors
+
+### **Permanent Solution Applied**
+- **Enhanced Schema Robustness**: Added fallback airport list when `airports` table doesn't exist
+- **Reset Process Order**: Enhanced schema → Populate airports → Regenerate airport values with full list
+- **Purchase Logic Fix**: Store all values in actual dollars internally, convert to millions only for display
+- **Corruption Detection**: Automatic repair of corrupted values during migration
+- **Comprehensive Airport Coverage**: 765 airport/aircraft combinations (76 airports × 10 models)
+- **Regional Pricing Logic**: US (0.95-1.15x), Europe (1.0-1.1x), China (0.85-1.05x), Canada (0.9-1.05x)
+
+### **Schema Consistency Rules Established**
+- **NEVER** apply temporary database fixes - always fix the schema generation script
+- **Database schema consistency** takes priority over quick patches
+- **Use actual dollar values** for all internal calculations, convert to display units only in frontend
+- **Handle missing dependencies** gracefully (airports table during reset)
+- **Include corruption detection** and repair in migration scripts
+- **Test subprocess execution** during reset process with proper error handling
 
 ### **Key Technical Details**
 - **Data Source Mapping**: Aircraft detail panel handles both enhanced API and socket data structures

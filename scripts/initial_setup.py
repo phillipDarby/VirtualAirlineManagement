@@ -45,7 +45,6 @@ def create_config_file():
     config['SIMULATION'] = {
         'time_acceleration': '1.0',
         'auto_save_interval': '300',
-        'enable_weather_effects': 'true',
         'enable_competition': 'false'
     }
     
@@ -447,9 +446,6 @@ def main():
         
         # Step 4: Create initial market data
         create_initial_market_data(db_path)
-        
-        # Step 5: Populate routes and airports
-        create_routes_and_airports(db_path)
         
         print("\n🎉 Setup completed successfully!")
         print("\n📋 Next Steps:")

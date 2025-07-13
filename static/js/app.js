@@ -5,15 +5,12 @@
 class AircraftTracker {
     constructor() {
         this.map = null;
-        this.map3D = null;
-        this.layer3D = null;
         this.socket = null;
         this.aircraftMarkers = new Map();
         this.airportMarkers = new Map();
         this.aircraft3DModels = new Map();
         this.currentFlights = [];
         this.timeSpeed = 1;
-        this.is3DMode = false;
         this.isGlobeMode = false;
         this.globeMap = null;
         this.globeLayer3D = null;
@@ -27,8 +24,7 @@ class AircraftTracker {
         this.isAssigningRoute = false;
         this.legendVisible = false;
         this.currentlyFollowing = null; // Track which aircraft camera is following
-        this.freeCameraMode = false; // Free camera mode toggle
-        this.selectedFlight = null; // Track selected flight for camera control - null = free camera, selected = locked camera
+        this.selectedFlight = null; // Track selected flight for camera control
         this.maptilerApiKey = 'icLNtmi1FuvbINsiGgdt'; // Demo API key for testing
         this.currentTileLayer = null; // Track current tile layer for style switching
         
@@ -36,98 +32,13 @@ class AircraftTracker {
         this.cesiumViewer = null;
         this.isCesiumMode = false;
         
-        // Airport coordinates - Major world airports for airline tycoon game
-        this.AIRPORTS = {
-            // North America
-            'KJFK': { lat: 40.6413, lon: -73.7781, name: 'John F Kennedy Intl', city: 'New York', country: 'USA' },
-            'KLAX': { lat: 33.9425, lon: -118.4081, name: 'Los Angeles Intl', city: 'Los Angeles', country: 'USA' },
-            'KATL': { lat: 33.6407, lon: -84.4277, name: 'Atlanta Hartsfield', city: 'Atlanta', country: 'USA' },
-            'KORD': { lat: 41.9742, lon: -87.9073, name: 'Chicago O\'Hare', city: 'Chicago', country: 'USA' },
-            'KBOS': { lat: 42.3656, lon: -71.0096, name: 'Boston Logan', city: 'Boston', country: 'USA' },
-            'KDCA': { lat: 38.8512, lon: -77.0402, name: 'Reagan Washington', city: 'Washington DC', country: 'USA' },
-            'KLAS': { lat: 36.0840, lon: -115.1537, name: 'Las Vegas McCarran', city: 'Las Vegas', country: 'USA' },
-            'KMCO': { lat: 28.4312, lon: -81.3081, name: 'Orlando Intl', city: 'Orlando', country: 'USA' },
-            'KSFO': { lat: 37.6213, lon: -122.3790, name: 'San Francisco Intl', city: 'San Francisco', country: 'USA' },
-            'KIAH': { lat: 29.9902, lon: -95.3368, name: 'Houston Intercontinental', city: 'Houston', country: 'USA' },
-            'KPHX': { lat: 33.4342, lon: -112.0116, name: 'Phoenix Sky Harbor', city: 'Phoenix', country: 'USA' },
-            'KDEN': { lat: 39.8561, lon: -104.6737, name: 'Denver Intl', city: 'Denver', country: 'USA' },
-            'KMIA': { lat: 25.7931, lon: -80.2906, name: 'Miami Intl', city: 'Miami', country: 'USA' },
-            'KSEA': { lat: 47.4502, lon: -122.3088, name: 'Seattle Tacoma', city: 'Seattle', country: 'USA' },
-            'KDFW': { lat: 32.8998, lon: -97.0403, name: 'Dallas Fort Worth', city: 'Dallas', country: 'USA' },
-            'CYYZ': { lat: 43.6777, lon: -79.6248, name: 'Toronto Pearson', city: 'Toronto', country: 'Canada' },
-            'CYVR': { lat: 49.1939, lon: -123.1844, name: 'Vancouver Intl', city: 'Vancouver', country: 'Canada' },
-            'MMMX': { lat: 19.4363, lon: -99.0721, name: 'Mexico City Intl', city: 'Mexico City', country: 'Mexico' },
-            
-            // Europe
-            'EGLL': { lat: 51.4700, lon: -0.4543, name: 'London Heathrow', city: 'London', country: 'UK' },
-            'EDDF': { lat: 50.0379, lon: 8.5622, name: 'Frankfurt am Main', city: 'Frankfurt', country: 'Germany' },
-            'LFPG': { lat: 49.0097, lon: 2.5479, name: 'Paris Charles de Gaulle', city: 'Paris', country: 'France' },
-            'EHAM': { lat: 52.3086, lon: 4.7639, name: 'Amsterdam Schiphol', city: 'Amsterdam', country: 'Netherlands' },
-            'EDDB': { lat: 52.3667, lon: 13.5033, name: 'Berlin Brandenburg', city: 'Berlin', country: 'Germany' },
-            'LIRF': { lat: 41.8003, lon: 12.2389, name: 'Rome Fiumicino', city: 'Rome', country: 'Italy' },
-            'LEMD': { lat: 40.4839, lon: -3.5680, name: 'Madrid Barajas', city: 'Madrid', country: 'Spain' },
-            'EDDM': { lat: 48.3538, lon: 11.7861, name: 'Munich Airport', city: 'Munich', country: 'Germany' },
-            'LOWW': { lat: 48.1103, lon: 16.5697, name: 'Vienna Intl', city: 'Vienna', country: 'Austria' },
-            'LSZH': { lat: 47.4647, lon: 8.5492, name: 'Zurich Airport', city: 'Zurich', country: 'Switzerland' },
-            'EKCH': { lat: 55.6181, lon: 12.6558, name: 'Copenhagen Airport', city: 'Copenhagen', country: 'Denmark' },
-            'ESSA': { lat: 59.6519, lon: 17.9186, name: 'Stockholm Arlanda', city: 'Stockholm', country: 'Sweden' },
-            'UUEE': { lat: 55.9736, lon: 37.4125, name: 'Moscow Sheremetyevo', city: 'Moscow', country: 'Russia' },
-            'EGKK': { lat: 51.1481, lon: -0.1903, name: 'London Gatwick', city: 'London', country: 'UK' },
-            'LPPT': { lat: 38.7813, lon: -9.1357, name: 'Lisbon Portela', city: 'Lisbon', country: 'Portugal' },
-            
-            // Asia-Pacific
-            'RJTT': { lat: 35.7653, lon: 140.3864, name: 'Tokyo Narita', city: 'Tokyo', country: 'Japan' },
-            'RJBB': { lat: 34.7848, lon: 135.4381, name: 'Osaka Kansai', city: 'Osaka', country: 'Japan' },
-            'ZBAA': { lat: 40.0801, lon: 116.5846, name: 'Beijing Capital', city: 'Beijing', country: 'China' },
-            'ZSSS': { lat: 31.1979, lon: 121.3364, name: 'Shanghai Pudong', city: 'Shanghai', country: 'China' },
-            'VHHH': { lat: 22.3080, lon: 113.9185, name: 'Hong Kong Intl', city: 'Hong Kong', country: 'China' },
-            'WSSS': { lat: 1.3644, lon: 103.9915, name: 'Singapore Changi', city: 'Singapore', country: 'Singapore' },
-            'VTBS': { lat: 13.6900, lon: 100.7501, name: 'Bangkok Suvarnabhumi', city: 'Bangkok', country: 'Thailand' },
-            'RKSI': { lat: 37.4602, lon: 126.4407, name: 'Seoul Incheon', city: 'Seoul', country: 'South Korea' },
-            'RJAA': { lat: 35.5494, lon: 139.7798, name: 'Tokyo Haneda', city: 'Tokyo', country: 'Japan' },
-            'YSSY': { lat: -33.9399, lon: 151.1753, name: 'Sydney Kingsford Smith', city: 'Sydney', country: 'Australia' },
-            'YMML': { lat: -37.6690, lon: 144.8410, name: 'Melbourne Tullamarine', city: 'Melbourne', country: 'Australia' },
-            'NZAA': { lat: -36.9985, lon: 174.7872, name: 'Auckland Airport', city: 'Auckland', country: 'New Zealand' },
-            'VIDP': { lat: 28.5562, lon: 77.1000, name: 'Delhi Indira Gandhi', city: 'Delhi', country: 'India' },
-            'VOMM': { lat: 13.1979, lon: 80.1689, name: 'Chennai Airport', city: 'Chennai', country: 'India' },
-            'OPKC': { lat: 24.9065, lon: 67.1609, name: 'Karachi Jinnah', city: 'Karachi', country: 'Pakistan' },
-            
-            // Middle East
-            'OMDB': { lat: 25.2532, lon: 55.3657, name: 'Dubai Intl', city: 'Dubai', country: 'UAE' },
-            'OERK': { lat: 24.9576, lon: 46.6988, name: 'Riyadh King Khalid', city: 'Riyadh', country: 'Saudi Arabia' },
-            'OTHH': { lat: 25.2731, lon: 51.6081, name: 'Doha Hamad', city: 'Doha', country: 'Qatar' },
-            'LTBA': { lat: 40.9769, lon: 28.8146, name: 'Istanbul Airport', city: 'Istanbul', country: 'Turkey' },
-            'OIIE': { lat: 35.4161, lon: 51.1522, name: 'Tehran Imam Khomeini', city: 'Tehran', country: 'Iran' },
-            'LLBG': { lat: 32.0114, lon: 34.8867, name: 'Tel Aviv Ben Gurion', city: 'Tel Aviv', country: 'Israel' },
-            
-            // Africa
-            'FACT': { lat: -33.9648, lon: 18.6017, name: 'Cape Town Intl', city: 'Cape Town', country: 'South Africa' },
-            'FAOR': { lat: -26.1392, lon: 28.2460, name: 'Johannesburg OR Tambo', city: 'Johannesburg', country: 'South Africa' },
-            'HECA': { lat: 30.1219, lon: 31.4056, name: 'Cairo Intl', city: 'Cairo', country: 'Egypt' },
-            'HAAB': { lat: 9.0300, lon: 38.7999, name: 'Addis Ababa Bole', city: 'Addis Ababa', country: 'Ethiopia' },
-            'DTTA': { lat: 36.8510, lon: 10.2272, name: 'Tunis Carthage', city: 'Tunis', country: 'Tunisia' },
-            'GMMN': { lat: 33.3675, lon: -7.5898, name: 'Casablanca Mohammed V', city: 'Casablanca', country: 'Morocco' },
-            
-            // South America
-            'SBGR': { lat: -23.4356, lon: -46.4731, name: 'São Paulo Guarulhos', city: 'São Paulo', country: 'Brazil' },
-            'SAEZ': { lat: -34.8222, lon: -58.5358, name: 'Buenos Aires Ezeiza', city: 'Buenos Aires', country: 'Argentina' },
-            'SCEL': { lat: -33.3928, lon: -70.7858, name: 'Santiago Arturo Merino', city: 'Santiago', country: 'Chile' },
-            'SKBO': { lat: 4.7016, lon: -74.1469, name: 'Bogotá El Dorado', city: 'Bogotá', country: 'Colombia' },
-            'SPJC': { lat: -12.0219, lon: -77.1143, name: 'Lima Jorge Chávez', city: 'Lima', country: 'Peru' }
-        };
+        // Airports will be loaded from API
+        this.AIRPORTS = {};
         
-        // Weather system
-        this.weatherSystem = {
-            enabled: true,
-            currentWeather: new Map(), // airport code -> weather data
-            weatherLayers: new Map(),  // weather visual layers
-            lastWeatherUpdate: 0,
-            weatherTypes: ['clear', 'rain', 'storm', 'snow', 'fog', 'wind']
-        };
         
         // Tutorial system
         this.tutorialStep = 1;
-        this.tutorialMaxSteps = 12; // Expanded for airline tycoon features
+        this.tutorialMaxSteps = 11; // Expanded for airline tycoon features
         this.tutorialCompleted = this.checkTutorialCompleted();
         
         this.init();
@@ -138,7 +49,7 @@ class AircraftTracker {
         this.initSocket();
         this.initUI();
         this.initTutorial();
-        // loadInitialData and initWeatherSystem are now called after map is ready
+        // loadInitialData is now called after map is ready
     }
 
     initMap() {
@@ -149,27 +60,41 @@ class AircraftTracker {
                 this.map = L.map('map', {
                     center: [40.6413, -73.7781], // JFK
                     zoom: 3,
+                    minZoom: 3,  // Higher minimum zoom to prevent white areas
+                    maxZoom: 10, // Reduced max zoom to ensure better tile coverage
                     zoomControl: true,
                     preferCanvas: true, // Better performance on Mac
-                    renderer: L.canvas() // Use canvas renderer for Mac compatibility
+                    renderer: L.canvas(), // Use canvas renderer for Mac compatibility
+                    worldCopyJump: false, // Disable world copy jump to handle edge wrapping manually
+                    maxBounds: [[-55, -180], [60, 180]], // Ultra-conservative bounds - zero gray areas guaranteed
+                    maxBoundsViscosity: 1.0 // Strict bounds to prevent gray areas
                 });
 
                 // Add MapTiler tile layer with fallback
                 console.log('🗺️ Initializing MapTiler tiles...');
                 this.currentTileLayer = this.createMapTilerLayer('streets-v2');
                 
+                // Track tile errors to trigger fallback if too many fail
+                let tileErrorCount = 0;
                 this.currentTileLayer.on('tileerror', (e) => {
-                    // Fallback to dark CartoDB if MapTiler fails
-                    console.warn('MapTiler tiles failed, switching to CartoDB fallback');
-                    if (this.currentTileLayer) {
+                    tileErrorCount++;
+                    console.warn(`Tile error ${tileErrorCount}:`, e);
+                    
+                    // If too many tiles fail, switch to reliable fallback
+                    if (tileErrorCount > 5) {
+                        console.warn('🔄 Too many tile errors, switching to CartoDB fallback');
                         this.map.removeLayer(this.currentTileLayer);
+                        this.currentTileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                            subdomains: 'abcd',
+                            minZoom: 3,     // Match map settings to prevent white areas
+                            maxZoom: 10,    // Match map settings
+                            noWrap: true,
+                            bounds: [[-75, -180], [75, 180]] // Ensure coverage within our bounds
+                        });
+                        this.currentTileLayer.addTo(this.map);
+                        tileErrorCount = 0; // Reset counter
                     }
-                    this.currentTileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-                        subdomains: 'abcd',
-                        maxZoom: 20
-                    });
-                    this.currentTileLayer.addTo(this.map);
                 });
                 
                 this.currentTileLayer.on('tileload', () => {
@@ -182,9 +107,8 @@ class AircraftTracker {
                 setTimeout(() => {
                     this.map.invalidateSize();
                     
-                    // Initialize data and weather after map is ready
+                    // Initialize data after map is ready
                     this.loadInitialData();
-                    this.initWeatherSystem();
                     
                 }, 100);
 
@@ -205,7 +129,10 @@ class AircraftTracker {
             return L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
                 subdomains: 'abcd',
-                maxZoom: 20
+                minZoom: 3,     // Match map settings to prevent white areas
+                maxZoom: 10,    // Match map settings
+                noWrap: true,   // Prevent infinite horizontal repetition
+                bounds: [[-55, -180], [60, 180]] // Ensure coverage within map bounds - zero gray areas
             });
         }
         
@@ -214,19 +141,26 @@ class AircraftTracker {
             console.log(`🗺️ Using OpenStreetMap style`);
             return L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-                maxZoom: 19
+                minZoom: 3,     // Match map settings to prevent white areas
+                maxZoom: 10,    // Match map settings
+                noWrap: true,   // Prevent infinite horizontal repetition
+                bounds: [[-55, -180], [60, 180]] // Ensure coverage within map bounds - zero gray areas
             });
         }
         
         // Use MapTiler for other styles
         console.log(`🗺️ Using MapTiler style: ${style}`);
-        return L.tileLayer(`https://api.maptiler.com/maps/${style}/{z}/{x}/{y}.png?key=${this.maptilerApiKey}`, {
-            tileSize: 512,
-            zoomOffset: -1,
-            minZoom: 1,
-            maxZoom: 18,
+        
+        // Use standard 256x256 tiles with proper bounds
+        return L.tileLayer(`https://api.maptiler.com/maps/${style}/{z}/{x}/{y}@2x.png?key=${this.maptilerApiKey}`, {
+            tileSize: 256,  // Standard tile size
+            zoomOffset: 0,  // Standard zoom offset
+            minZoom: 3,     // Match map settings to prevent white areas
+            maxZoom: 12,    // Match map settings
             attribution: '<a href="https://www.maptiler.com/copyright/" target="_blank">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>',
-            crossOrigin: true
+            crossOrigin: true,
+            noWrap: true,   // Prevent infinite horizontal repetition
+            bounds: [[-60, -160], [60, 160]] // Ensure coverage within map bounds
         });
     }
 
@@ -250,6 +184,7 @@ class AircraftTracker {
         // Add error handling for new layer
         this.currentTileLayer.on('tileerror', (e) => {
             console.warn(`Style ${styleName} failed, switching to OpenStreetMap fallback`);
+            console.error('Style change tile error details:', e);
             this.map.removeLayer(this.currentTileLayer);
             this.currentTileLayer = this.createMapTilerLayer('openstreetmap');
             this.currentTileLayer.addTo(this.map);
@@ -259,6 +194,14 @@ class AircraftTracker {
         this.currentTileLayer.on('tileload', () => {
             console.log(`🗺️ ${styleName} style loaded successfully`);
             this.updateNotification(notification, `✅ ${styleName} style loaded`);
+        });
+        
+        this.currentTileLayer.on('loading', () => {
+            console.log(`🔄 Loading ${styleName} tiles...`);
+        });
+        
+        this.currentTileLayer.on('load', () => {
+            console.log(`✅ All ${styleName} tiles loaded`);
         });
         
         // Add new layer to map
@@ -377,10 +320,6 @@ class AircraftTracker {
             this.resetGame();
         });
 
-        // 3D Flight Mode Controls
-        document.getElementById('toggle-3d-flight').addEventListener('click', () => {
-            this.toggle3DFlightMode();
-        });
 
         document.getElementById('toggle-globe-mode').addEventListener('click', () => {
             this.toggleGlobeFlightMode();
@@ -390,22 +329,12 @@ class AircraftTracker {
             this.toggle2DMapMode();
         });
 
-        document.getElementById('toggle-free-camera').addEventListener('click', () => {
-            this.toggleFreeCamera();
-        });
 
-        document.getElementById('exit-3d-mode').addEventListener('click', () => {
-            this.toggle2DMapMode();
-        });
 
         document.getElementById('exit-globe-mode').addEventListener('click', () => {
             this.toggle2DMapMode();
         });
 
-        // Flight Simulator
-        document.getElementById('start-flight-simulator').addEventListener('click', () => {
-            this.startFlightSimulator();
-        });
 
         document.getElementById('exit-cesium-mode').addEventListener('click', () => {
             this.exitFlightSimulator();
@@ -419,10 +348,6 @@ class AircraftTracker {
         // AI routes toggle
         // AI routes button removed
 
-        // Weather toggle
-        document.getElementById('toggle-weather').addEventListener('click', () => {
-            this.toggleWeather();
-        });
 
         // Legend toggle
         document.getElementById('toggle-legend').addEventListener('click', () => {
@@ -534,7 +459,6 @@ class AircraftTracker {
             this.currentFlights = [];
             this.aircraftMarkers.forEach(marker => this.map.removeLayer(marker));
             this.aircraftMarkers.clear();
-            this.aircraft3DModels.clear();
             
             // Reset financial display
             document.getElementById('net-worth').textContent = '$0.0M';
@@ -578,6 +502,7 @@ class AircraftTracker {
             }
             
             const baseAirports = data.airports;
+            console.log('DEBUG: baseAirports array:', baseAirports);
             console.log('✅ Loaded', baseAirports.length, 'base airports');
             
             // Create mandatory modal (non-dismissible)
@@ -609,7 +534,7 @@ class AircraftTracker {
             
             // Populate airport grid
             grid.innerHTML = baseAirports.map(airport => `
-                <div class="airport-option mandatory-selection" data-airport-code="${airport.airport_code}">
+                <div class="airport-option mandatory-selection" data-airport-code="${airport.airport_code}" data-airport-cost="${airport.monthly_cost}">
                     <div class="airport-name">${airport.airport_code}</div>
                     <div class="airport-location">${airport.description}</div>
                     <div class="airport-cost">$${(airport.monthly_cost / 1000).toFixed(0)}K/month</div>
@@ -618,8 +543,11 @@ class AircraftTracker {
             
             // Bind click events for mandatory selection
             grid.querySelectorAll('.airport-option').forEach(option => {
-                option.addEventListener('click', () => {
-                    this.selectMandatoryBaseAirport(option.dataset.airportCode);
+                option.addEventListener('click', (e) => {
+                    const target = e.currentTarget;
+                    const airportCode = target.getAttribute('data-airport-code');
+                    const airportCost = target.getAttribute('data-airport-cost');
+                    this.selectMandatoryBaseAirport(airportCode, airportCost);
                 });
             });
             
@@ -644,15 +572,18 @@ class AircraftTracker {
         }
     }
 
-    async selectMandatoryBaseAirport(airportCode) {
-        console.log('🏠 Selecting base airport:', airportCode);
+    async selectMandatoryBaseAirport(airportCode, airportCost) {
+        console.log('🏠 Selecting base airport:', airportCode, 'with cost:', airportCost);
+        console.log('DEBUG: Type of airportCost before parseFloat:', typeof airportCost, 'value:', airportCost);
+        const parsedCost = parseFloat(airportCost);
+        console.log('DEBUG: Type of parsedCost after parseFloat:', typeof parsedCost, 'value:', parsedCost);
         try {
             const response = await fetch('/api/change_base_airport', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ airport_code: airportCode })
+                body: JSON.stringify({ airport_code: airportCode, monthly_cost: parsedCost })
             });
             
             const data = await response.json();
@@ -685,6 +616,10 @@ class AircraftTracker {
     }
 
     addAirports(airports) {
+        // Store airports for use by other functions
+        this.AIRPORTS = airports;
+        console.log(`📍 Loaded ${Object.keys(airports).length} airports from API`);
+        
         // Check if map is initialized
         if (!this.map) {
             console.warn('⚠️ Map not initialized, skipping airports');
@@ -998,9 +933,6 @@ class AircraftTracker {
                 <p><strong>Age:</strong> ${(plane.age || 0).toFixed(1)} years</p>
                 <p class="price"><strong>Price:</strong> $${(plane.price || 100).toFixed(1)}M</p>
                 <div class="aircraft-actions">
-                    <button class="btn btn-secondary" onclick="tracker.show3DModel('${plane.model || 'A321'}', ${JSON.stringify(plane).replace(/"/g, '&quot;')})">
-                        🎲 3D
-                    </button>
                     <button class="btn btn-success" onclick="tracker.purchaseAircraft('${aircraftId}', 'CASH')">
                         💰 Buy
                     </button>
@@ -1013,103 +945,6 @@ class AircraftTracker {
         }).join('');
     }
 
-    show3DModel(aircraftModel, aircraftData) {
-        console.log('🎲 Opening 3D model for:', aircraftModel);
-        this.createAndShow3DViewer(aircraftModel, aircraftData);
-    }
-
-    createAndShow3DViewer(aircraftModel, aircraftData) {
-        // Create popup if it doesn't exist
-        let popup = document.getElementById('aircraft-3d-popup');
-        if (!popup) {
-            popup = document.createElement('div');
-            popup.id = 'aircraft-3d-popup';
-            popup.style.cssText = `
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-                background: rgba(0, 0, 0, 0.8);
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                z-index: 10000;
-            `;
-            document.body.appendChild(popup);
-        }
-
-        // Create content container with Google's model-viewer
-        popup.innerHTML = `
-            <div style="
-                background: white;
-                border-radius: 10px;
-                padding: 20px;
-                max-width: 90%;
-                max-height: 90%;
-                width: 800px;
-                height: 650px;
-                display: flex;
-                flex-direction: column;
-                position: relative;
-            ">
-                <div style="
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    margin-bottom: 15px;
-                    border-bottom: 1px solid #eee;
-                    padding-bottom: 10px;
-                ">
-                    <h3 style="margin: 0; color: #333;">${aircraftModel} - 3D View</h3>
-                    <button id="close-3d-popup" style="
-                        background: #ff4444;
-                        color: white;
-                        border: none;
-                        border-radius: 5px;
-                        padding: 8px 12px;
-                        cursor: pointer;
-                        font-size: 14px;
-                    ">✕ Close</button>
-                </div>
-                <model-viewer 
-                    src="/static/models/aircraft/a321.glb"
-                    alt="A321 Aircraft 3D Model"
-                    auto-rotate 
-                    camera-controls 
-                    style="
-                        flex: 1;
-                        width: 100%; 
-                        height: 500px;
-                        border-radius: 5px;
-                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                    ">
-                </model-viewer>
-                <div style="
-                    margin-top: 15px;
-                    padding: 10px;
-                    background: #f5f5f5;
-                    border-radius: 5px;
-                    font-size: 14px;
-                ">
-                    <strong>Model:</strong> ${aircraftModel} | 
-                    <strong>Capacity:</strong> ${aircraftData.capacity || 220} passengers | 
-                    <strong>Range:</strong> ${aircraftData.range ? aircraftData.range.toLocaleString() : '3,200'} nm | 
-                    <strong>Price:</strong> $${aircraftData.price ? aircraftData.price.toFixed(1) : 'N/A'}M
-                </div>
-            </div>
-        `;
-
-        // Show popup
-        popup.style.display = 'flex';
-
-        // Setup close button
-        document.getElementById('close-3d-popup').onclick = () => {
-            popup.style.display = 'none';
-        };
-    }
-
-    // No longer needed - using Google model-viewer instead of Three.js
 
     async purchaseAircraft(aircraftId, financingType) {
         console.log(`💰 Attempting to purchase aircraft: ${aircraftId} with ${financingType}`);
@@ -1161,8 +996,6 @@ class AircraftTracker {
         
         if (this.isGlobeMode && this.globeLayer3D) {
             this.updateGlobeAircraft(data);
-        } else if (this.is3DMode && this.layer3D) {
-            this.update3DAircraft(data);
         } else {
             this.update2DAircraft(data);
         }
@@ -1216,8 +1049,24 @@ class AircraftTracker {
             const existingMarker = this.aircraftMarkers.get(flight.id);
             
             if (existingMarker) {
-                // Update existing marker position
-                existingMarker.setLatLng([flight.lat, flight.lon]);
+                // Handle edge wrapping for trans-Pacific flights
+                const wrappedPosition = this.handleAircraftEdgeWrapping(flight);
+                
+                if (wrappedPosition) {
+                    // Update existing marker position with edge wrapping
+                    existingMarker.setLatLng([wrappedPosition.lat, wrappedPosition.lon]);
+                    
+                    // Make sure marker is visible
+                    if (!this.map.hasLayer(existingMarker)) {
+                        existingMarker.addTo(this.map);
+                    }
+                } else {
+                    // Aircraft is crossing edge - hide it temporarily
+                    if (this.map.hasLayer(existingMarker)) {
+                        this.map.removeLayer(existingMarker);
+                    }
+                    return; // Skip icon update for this flight
+                }
                 
                 // Update icon rotation
                 const planeIcon = L.divIcon({
@@ -1228,24 +1077,31 @@ class AircraftTracker {
                 });
                 existingMarker.setIcon(planeIcon);
             } else {
-                // Create new marker
+                // Handle edge wrapping for new markers
+                const wrappedPosition = this.handleAircraftEdgeWrapping(flight);
                 
-                const planeIcon = L.divIcon({
-                    className: 'aircraft-marker',
-                    html: `<i class="fas fa-plane" style="color: ${color}; font-size: 16px; transform: rotate(${cssRotation}deg);"></i>`,
-                    iconSize: [20, 20],
-                    iconAnchor: [10, 10]
-                });
-                
-                const marker = L.marker([flight.lat, flight.lon], {
-                    icon: planeIcon
-                }).addTo(this.map);
+                if (wrappedPosition) {
+                    // Create new marker with edge wrapping
+                    const planeIcon = L.divIcon({
+                        className: 'aircraft-marker',
+                        html: `<i class="fas fa-plane" style="color: ${color}; font-size: 16px; transform: rotate(${cssRotation}deg);"></i>`,
+                        iconSize: [20, 20],
+                        iconAnchor: [10, 10]
+                    });
+                    
+                    const marker = L.marker([wrappedPosition.lat, wrappedPosition.lon], {
+                        icon: planeIcon
+                    }).addTo(this.map);
 
-                marker.on('click', () => {
-                    this.showInfoPanel('aircraft', flight);
-                });
+                    marker.on('click', () => {
+                        this.showInfoPanel('aircraft', flight);
+                    });
 
-                this.aircraftMarkers.set(flight.id, marker);
+                    this.aircraftMarkers.set(flight.id, marker);
+                } else {
+                    // Aircraft is crossing edge - don't create marker yet
+                    return; // Skip this flight
+                }
             }
             
             // Add route line if enabled
@@ -1305,53 +1161,6 @@ class AircraftTracker {
         });
     }
 
-    follow3DCamera(flights) {
-        // 📹 CAMERA FOLLOWING for 3D Map: Follow selected flight
-        if (!this.selectedFlight || !flights || !this.map3D) {
-            console.log(`🎥 3D SKIP: selectedFlight=${this.selectedFlight}, flights=${flights?.length}, map3D=${!!this.map3D}`);
-            return;
-        }
-        
-        // Find the selected flight
-        const selectedFlight = flights.find(flight => flight.id === this.selectedFlight);
-        if (!selectedFlight) {
-            console.log(`🎥 3D SKIP: Selected flight ${this.selectedFlight} not found in current flights`);
-            return;
-        }
-        
-        console.log(`🎥 3D FOLLOW: Following flight ${selectedFlight.id} at ${selectedFlight.lat}, ${selectedFlight.lon} (${selectedFlight.status})`);
-        
-        // Follow the aircraft with smooth camera movement
-        const currentZoom = this.map3D.getZoom();
-        let targetZoom = currentZoom;
-        let targetPitch = this.map3D.getPitch();
-        
-        // Adjust zoom and pitch based on flight status for better 3D viewing
-        switch (selectedFlight.status) {
-            case 'parked':
-                targetZoom = Math.max(14, currentZoom); // Close zoom for parked aircraft
-                targetPitch = 45; // Lower angle for ground view
-                break;
-            case 'departing':
-            case 'arriving':
-                targetZoom = Math.max(12, currentZoom); // Medium zoom for takeoff/landing
-                targetPitch = 60; // Good angle to see aircraft and ground
-                break;
-            case 'en_route':
-                targetZoom = Math.max(8, Math.min(10, currentZoom)); // Good range for cruising
-                targetPitch = 70; // High angle for aerial view
-                break;
-        }
-        
-        // Smooth camera movement to follow the aircraft in 3D
-        this.map3D.flyTo({
-            center: [selectedFlight.lon, selectedFlight.lat],
-            zoom: targetZoom,
-            pitch: targetPitch,
-            duration: 1500, // Smooth 1.5 second transition
-            easing: t => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t // Smooth easing
-        });
-    }
     
     addRestingAircraftMarkers(activeFlights) {
         try {
@@ -1437,65 +1246,20 @@ class AircraftTracker {
         return `${hours}:${minutes}`;
     }
 
-    async toggle3DFlightMode() {
-        console.log('🎲 Switching to 3D flight mode...');
-        
-        if (!this.map3D) {
-            await this.init3DMap();
-        }
-        
-        this.is3DMode = true;
-        
-        // Hide 2D map, show 3D viewer, respect legend toggle preference
-        document.getElementById('map').style.display = 'none';
-        document.getElementById('flight-3d-viewer').style.display = 'block';
-        // Legend visibility controlled by user toggle preference, not automatically hidden
-        
-        // Toggle button visibility
-        document.getElementById('toggle-3d-flight').style.display = 'none';
-        document.getElementById('toggle-2d-map').style.display = 'inline-block';
-        
-        // Show real aircraft immediately if available
-        if (this.currentFlights.length > 0) {
-            console.log(`🛩️ Adding ${this.currentFlights.length} real aircraft to 3D scene`);
-            this.update3DAircraft({ flights: this.currentFlights });
-            
-            // Center map on first aircraft
-            const firstFlight = this.currentFlights[0];
-            this.map3D.setCenter([firstFlight.lon, firstFlight.lat]);
-            this.map3D.setZoom(8);
-            this.map3D.setPitch(60);
-        } else {
-            console.log('⚠️ No flights available yet - waiting for real-time data');
-            // Show message while waiting for flights
-            const container = document.getElementById('flight-3d-container');
-            const loadingDiv = container.querySelector('.aircraft-3d-loading');
-            if (loadingDiv) {
-                loadingDiv.innerHTML = '<i class="fas fa-plane"></i> Waiting for flight data...';
-                loadingDiv.style.display = 'block';
-            }
-        }
-        
-        console.log('✅ 3D flight mode activated');
-    }
 
     toggle2DMapMode() {
         console.log('🗺️ Switching to 2D map mode...');
         
-        this.is3DMode = false;
         this.isGlobeMode = false;
         
-        // Show 2D map, hide 3D and globe viewers, respect legend toggle preference
+        // Show 2D map, hide globe viewer, respect legend toggle preference
         document.getElementById('map').style.display = 'block';
-        document.getElementById('flight-3d-viewer').style.display = 'none';
         document.getElementById('globe-flight-viewer').style.display = 'none';
         // Legend visibility controlled by user toggle preference, not automatically shown
         
         // Toggle button visibility
-        document.getElementById('toggle-3d-flight').style.display = 'inline-block';
         document.getElementById('toggle-globe-mode').style.display = 'inline-block';
         document.getElementById('toggle-2d-map').style.display = 'none';
-        document.getElementById('toggle-free-camera').style.display = 'none';
         
         console.log('✅ 2D map mode activated');
     }
@@ -1505,20 +1269,16 @@ class AircraftTracker {
         
         // Set mode flags first
         this.isGlobeMode = true;
-        this.is3DMode = false;
         
         // Always update UI regardless of globe initialization success
-        // Hide 2D map and 3D viewer, show globe viewer, respect legend toggle preference
+        // Hide 2D map, show globe viewer, respect legend toggle preference
         document.getElementById('map').style.display = 'none';
-        document.getElementById('flight-3d-viewer').style.display = 'none';
         document.getElementById('globe-flight-viewer').style.display = 'block';
         // Legend visibility controlled by user toggle preference, not automatically hidden
         
-        // Toggle button visibility - ALWAYS show free camera button in globe mode
-        document.getElementById('toggle-3d-flight').style.display = 'none';
+        // Toggle button visibility
         document.getElementById('toggle-globe-mode').style.display = 'none';
         document.getElementById('toggle-2d-map').style.display = 'inline-block';
-        document.getElementById('toggle-free-camera').style.display = 'inline-block';
         
         // Try to initialize globe map if not already done
         if (!this.globeMap) {
@@ -1544,25 +1304,9 @@ class AircraftTracker {
             this.setupGlobeControls();
         }
         
-        console.log('✅ Globe Flight mode activated (UI ready, free camera available)');
+        console.log('✅ Globe Flight mode activated');
     }
 
-    toggleFreeCamera() {
-        this.freeCameraMode = !this.freeCameraMode;
-        const button = document.getElementById('toggle-free-camera');
-        
-        if (this.freeCameraMode) {
-            // Enable free camera mode
-            button.classList.add('active');
-            button.innerHTML = '<i class="fas fa-video"></i> Free Camera ON';
-            console.log('🎥 FREE CAMERA MODE: Enabled - You control the camera!');
-        } else {
-            // Disable free camera mode
-            button.classList.remove('active');
-            button.innerHTML = '<i class="fas fa-video"></i> Free Camera';
-            console.log('📹 AUTO CAMERA MODE: Enabled - Camera follows aircraft automatically');
-        }
-    }
 
     async initGlobeMap() {
         try {
@@ -1649,98 +1393,175 @@ class AircraftTracker {
     }
 
     async updateGlobeAircraft(data) {
-        if (!this.globeLayer3D || !data.flights) return;
+        if (!this.globeLayer3D) return;
 
-        // Remove loading indicator when we have real flights
+        // Remove loading indicator when we have real flights or parked aircraft
         const loadingElement = document.querySelector('.globe-loading');
-        if (loadingElement) {
+        if (loadingElement && (data.flights?.length > 0 || this.parkedAircraft?.length > 0)) {
             loadingElement.remove();
+        }
+        
+        // Early return if no data to process
+        if ((!data.flights || data.flights.length === 0) && 
+            (!this.parkedAircraft || this.parkedAircraft.length === 0)) {
+            console.log('🌍 No aircraft to display in globe mode');
+            return;
         }
 
         try {
-            console.log(`🌍 GLOBE UPDATE: Processing ${data.flights.length} flights - selectedFlight: ${this.selectedFlight}`);
-            for (const flight of data.flights) {
-                const aircraftId = `globe-aircraft-${flight.id}`;
-                console.log(`🌍 PROCESSING: Flight ID ${flight.id} -> Aircraft ID ${aircraftId}`);
-                
-                // Check if aircraft already exists
-                const existingAircraft = this.aircraft3DModels.has(aircraftId);
-                
-                if (!existingAircraft) {
-                    // Calculate heading based on route (for new aircraft)
-                    const properHeading = this.calculateRouteHeading(flight);
+            console.log(`🌍 GLOBE UPDATE: Processing ${data.flights?.length || 0} flying + ${this.parkedAircraft?.length || 0} parked aircraft - selectedFlight: ${this.selectedFlight}`);
+            
+            // Update flying aircraft
+            if (data.flights) {
+                for (const flight of data.flights) {
+                    const aircraftId = `globe-aircraft-${flight.id}`;
+                    console.log(`🌍 PROCESSING: Flight ID ${flight.id} -> Aircraft ID ${aircraftId}`);
                     
-                    // Calculate altitude-based scale and position for 3D effect with auto-zoom
-                    const altitudeMeters = flight.altitude_meters || (flight.altitude * 0.3048) || 10000;
-                    const { scale, visualAltitude, cameraZoom } = this.calculateAircraftScale(flight, altitudeMeters);
+                    // Validate flight coordinates
+                    if (!flight.lat || !flight.lon || 
+                        isNaN(flight.lat) || isNaN(flight.lon)) {
+                        console.warn(`⚠️ Invalid coordinates for flight ${flight.id}: [${flight.lon}, ${flight.lat}]`);
+                        continue;
+                    }
                     
-                    console.log(`🛫 Aircraft ${flight.id} at ${flight.altitude}ft (${altitudeMeters}m), scale: ${scale}, status: ${flight.status}`);
+                    // Check if aircraft already exists
+                    const existingAircraft = this.aircraft3DModels.has(aircraftId);
                     
-                    // Add new aircraft to globe with realistic 3D positioning
-                    // Apply heading offset for globe mode 3D model orientation
-                    const globeHeading = (properHeading + 270) % 360; // Adjust for model's forward direction (nose points forward)
-                    
-                    await this.globeLayer3D.addMeshFromURL(
-                        aircraftId,
-                        "/static/models/aircraft/a340.glb", // Your local file
-                        {
+                    if (!existingAircraft) {
+                        // Calculate heading based on route (for new aircraft)
+                        const properHeading = this.calculateRouteHeading(flight);
+                        
+                        // Calculate altitude-based scale and position for 3D effect with auto-zoom
+                        const altitudeMeters = flight.altitude_meters || (flight.altitude * 0.3048) || 10000;
+                        const { scale, visualAltitude, cameraZoom } = this.calculateAircraftScale(flight, altitudeMeters);
+                        
+                        console.log(`🛫 Aircraft ${flight.id} at ${flight.altitude}ft (${altitudeMeters}m), scale: ${scale}, status: ${flight.status}`);
+                        
+                        // Add new aircraft to globe with realistic 3D positioning
+                        // Apply heading offset for globe mode 3D model orientation
+                        const globeHeading = (properHeading + 270) % 360; // Adjust for model's forward direction (nose points forward)
+                        
+                        await this.globeLayer3D.addMeshFromURL(
+                            aircraftId,
+                            "/static/models/aircraft/a340.glb", // Your local file
+                            {
+                                lngLat: [flight.lon, flight.lat],
+                                heading: globeHeading,
+                                scale: scale, // Dynamic scale based on altitude
+                                altitude: visualAltitude, // Realistic altitude for 3D positioning
+                                altitudeReference: maptiler3d.AltitudeReference.MEAN_SEA_LEVEL,
+                            }
+                        );
+                        
+                        // 📹 AUTO-ZOOM: Adjust camera zoom to maintain aircraft visibility
+                        this.autoZoomForAircraft(flight, cameraZoom);
+                        
+                        this.aircraft3DModels.set(aircraftId, {
+                            flight: flight,
+                            lastUpdate: Date.now()
+                        });
+                        
+                        console.log(`✈️ Added flying aircraft ${flight.id} to globe at ${flight.lat}, ${flight.lon}`);
+                    } else {
+                        // Update existing aircraft position with smooth animation
+                        const aircraftData = this.aircraft3DModels.get(aircraftId);
+                        
+                        // Calculate heading based on movement direction (same as 3D mode)
+                        const heading = this.calculateHeading(aircraftData.flight, flight);
+                        
+                        // Calculate altitude-based scale and position for 3D effect with auto-zoom
+                        const altitudeMeters = flight.altitude_meters || (flight.altitude * 0.3048) || 10000;
+                        const { scale, visualAltitude, cameraZoom } = this.calculateAircraftScale(flight, altitudeMeters);
+                        
+                        // Apply heading offset for globe mode 3D model orientation
+                        const globeHeading = (heading + 270) % 360; // Adjust for model's forward direction (nose points forward)
+                        
+                        // Update existing aircraft position with dynamic scaling
+                        this.globeLayer3D.modifyMesh(aircraftId, {
                             lngLat: [flight.lon, flight.lat],
                             heading: globeHeading,
                             scale: scale, // Dynamic scale based on altitude
-                            altitude: visualAltitude, // Realistic altitude for 3D positioning
-                            altitudeReference: maptiler3d.AltitudeReference.MEAN_SEA_LEVEL,
-                        }
-                    );
+                            altitude: visualAltitude // Realistic altitude for 3D positioning
+                        });
+                        
+                        // 📹 AUTO-ZOOM: Adjust camera zoom to maintain aircraft visibility
+                        this.autoZoomForAircraft(flight, cameraZoom);
+                        
+                        // Update stored data
+                        this.aircraft3DModels.set(aircraftId, {
+                            flight: flight,
+                            lastUpdate: Date.now()
+                        });
+                        
+                        // 📹 CAMERA FOLLOWING: Follow aircraft during landing/takeoff for dramatic effect
+                        this.followAircraftIfLandingOrTakeoff(flight);
+                    }
+                }
+            }
+
+            // Update parked aircraft
+            if (this.parkedAircraft && Array.isArray(this.parkedAircraft)) {
+                for (const aircraft of this.parkedAircraft) {
+                    const aircraftId = `globe-parked-${aircraft.id}`;
                     
-                    // 📹 AUTO-ZOOM: Adjust camera zoom to maintain aircraft visibility
-                    this.autoZoomForAircraft(flight, cameraZoom);
+                    // Get airport coordinates
+                    const airport = this.AIRPORTS[aircraft.location || aircraft.current_airport];
+                    if (!airport) {
+                        console.warn(`⚠️ Airport not found for parked aircraft ${aircraft.id}: ${aircraft.location || aircraft.current_airport}`);
+                        continue;
+                    }
                     
-                    this.aircraft3DModels.set(aircraftId, {
-                        flight: flight,
-                        lastUpdate: Date.now()
-                    });
+                    // Validate coordinates
+                    if (!airport.longitude || !airport.latitude || 
+                        isNaN(airport.longitude) || isNaN(airport.latitude)) {
+                        console.warn(`⚠️ Invalid coordinates for airport ${aircraft.location || aircraft.current_airport}: [${airport.longitude}, ${airport.latitude}]`);
+                        continue;
+                    }
                     
-                    console.log(`✈️ Added aircraft ${flight.id} to globe at ${flight.lat}, ${flight.lon}`);
-                } else {
-                    // Update existing aircraft position with smooth animation
-                    const aircraftData = this.aircraft3DModels.get(aircraftId);
+                    // Check if parked aircraft already exists
+                    const existingAircraft = this.aircraft3DModels.has(aircraftId);
                     
-                    // Calculate heading based on movement direction (same as 3D mode)
-                    const heading = this.calculateHeading(aircraftData.flight, flight);
-                    
-                    // Calculate altitude-based scale and position for 3D effect with auto-zoom
-                    const altitudeMeters = flight.altitude_meters || (flight.altitude * 0.3048) || 10000;
-                    const { scale, visualAltitude, cameraZoom } = this.calculateAircraftScale(flight, altitudeMeters);
-                    
-                    // Apply heading offset for globe mode 3D model orientation
-                    const globeHeading = (heading + 270) % 360; // Adjust for model's forward direction (nose points forward)
-                    
-                    // Update existing aircraft position with dynamic scaling
-                    this.globeLayer3D.modifyMesh(aircraftId, {
-                        lngLat: [flight.lon, flight.lat],
-                        heading: globeHeading,
-                        scale: scale, // Dynamic scale based on altitude
-                        altitude: visualAltitude // Realistic altitude for 3D positioning
-                    });
-                    
-                    // 📹 AUTO-ZOOM: Adjust camera zoom to maintain aircraft visibility
-                    this.autoZoomForAircraft(flight, cameraZoom);
-                    
-                    // Update stored data
-                    this.aircraft3DModels.set(aircraftId, {
-                        flight: flight,
-                        lastUpdate: Date.now()
-                    });
-                    
-                    // 📹 CAMERA FOLLOWING: Follow aircraft during landing/takeoff for dramatic effect
-                    this.followAircraftIfLandingOrTakeoff(flight);
+                    if (!existingAircraft) {
+                        console.log(`🏠 Adding parked aircraft ${aircraft.id} to globe at ${aircraft.location || aircraft.current_airport}`);
+                        
+                        await this.globeLayer3D.addMeshFromURL(
+                            aircraftId,
+                            "/static/models/aircraft/a340.glb", // Your local file
+                            {
+                                lngLat: [airport.longitude, airport.latitude],
+                                heading: Math.random() * 360, // Random parking orientation
+                                scale: 800, // Larger scale for ground visibility
+                                altitude: 0, // Ground level for parked aircraft
+                                altitudeReference: maptiler3d.AltitudeReference.MEAN_SEA_LEVEL,
+                            }
+                        );
+                        
+                        this.aircraft3DModels.set(aircraftId, {
+                            aircraft: aircraft,
+                            isParked: true,
+                            location: airport,
+                            lastUpdate: Date.now()
+                        });
+                        
+                        console.log(`🏠 Added parked aircraft ${aircraft.id} to globe at ${aircraft.location || aircraft.current_airport} [${airport.longitude}, ${airport.latitude}]`);
+                    }
                 }
             }
 
             // Remove aircraft that are no longer in the data
-            const currentFlightIds = new Set(data.flights.map(f => `globe-aircraft-${f.id}`));
+            const currentFlightIds = new Set(data.flights?.map(f => `globe-aircraft-${f.id}`) || []);
+            const currentParkedIds = new Set(this.parkedAircraft?.map(p => `globe-parked-${p.id}`) || []);
+            
             for (const [aircraftId, aircraftData] of this.aircraft3DModels.entries()) {
-                if (!currentFlightIds.has(aircraftId) && aircraftId.startsWith('globe-aircraft-')) {
+                let shouldRemove = false;
+                
+                if (aircraftId.startsWith('globe-aircraft-') && !currentFlightIds.has(aircraftId)) {
+                    shouldRemove = true;
+                } else if (aircraftId.startsWith('globe-parked-') && !currentParkedIds.has(aircraftId)) {
+                    shouldRemove = true;
+                }
+                
+                if (shouldRemove) {
                     try {
                         this.globeLayer3D.removeMesh(aircraftId);
                         this.aircraft3DModels.delete(aircraftId);
@@ -1755,13 +1576,8 @@ class AircraftTracker {
             if (this.followingFlight) {
                 const updatedFlight = data.flights.find(f => f.id === this.followingFlight.id);
                 if (updatedFlight) {
-                    this.globeMap.flyTo({
-                        center: [updatedFlight.lon, updatedFlight.lat],
-                        pitch: 71,
-                        zoom: 8,
-                        duration: 1000
-                    });
-                    this.followingFlight = updatedFlight; // Update position
+                    // Use continuous following (preserves user zoom/pitch)
+                    this.followFlightOnGlobe(updatedFlight, false);
                 }
             }
 
@@ -1774,205 +1590,31 @@ class AircraftTracker {
         console.log('✅ Globe click handlers setup');
     }
     
-    followFlightOnGlobe(flight) {
+    followFlightOnGlobe(flight, initialSelection = false) {
         if (!flight || !this.globeMap) return;
         
-        console.log(`📹 Following flight ${flight.id} on globe`);
+        console.log(`📹 Following flight ${flight.id} on globe (initial: ${initialSelection})`);
         
-        this.globeMap.flyTo({
-            center: [flight.lon, flight.lat],
-            pitch: 71,
-            zoom: 8,
-            duration: 1500
-        });
+        if (initialSelection) {
+            // Only set zoom and pitch on initial selection
+            this.globeMap.flyTo({
+                center: [flight.lon, flight.lat],
+                pitch: 45, // Less aggressive pitch
+                zoom: 6,   // More reasonable zoom level
+                duration: 1500
+            });
+        } else {
+            // For continuous following, only update center position
+            // Preserve user's current zoom and pitch settings
+            this.globeMap.setCenter([flight.lon, flight.lat]);
+        }
         
         // Store the followed flight for continued tracking
         this.followingFlight = flight;
     }
 
-    async init3DMap() {
-        try {
-            console.log('🎲 Initializing 3D map...');
-            
-            // Remove loading indicator immediately
-            const loadingElement = document.querySelector('.aircraft-3d-loading');
-            if (loadingElement) {
-                loadingElement.style.display = 'none';
-                console.log('✅ Loading indicator hidden');
-            }
-            
-            // Check if MapTiler SDK is loaded
-            console.log('🔍 Checking MapTiler SDK...', typeof maptilersdk, typeof maptiler3d);
-            
-            // Set MapTiler API key
-            if (typeof maptilersdk !== 'undefined') {
-                maptilersdk.config.apiKey = this.maptilerApiKey;
-                console.log('🔑 API key set:', this.maptilerApiKey);
-            } else {
-                throw new Error('MapTiler SDK not loaded');
-            }
-            
-            if (typeof maptiler3d === 'undefined') {
-                throw new Error('MapTiler 3D SDK not loaded');
-            }
-            
-            // Initialize 3D map - will center on actual flights later
-            const defaultCenter = [-73.7781, 40.6413]; // JFK as default
-            console.log('🗺️ Creating map...');
-            
-            this.map3D = new maptilersdk.Map({
-                container: 'flight-3d-container',
-                style: maptilersdk.MapStyle.STREETS.DARK,
-                zoom: 6, // Lower zoom to see larger area
-                center: defaultCenter,
-                maxPitch: 85,
-                terrainControl: true,
-                terrain: true,
-                terrainExaggeration: 0.001,
-                maptilerLogo: true,
-            });
-
-            console.log('⏳ Waiting for map to be ready...');
-            await this.map3D.onReadyAsync();
-            console.log('✅ Map ready!');
-
-            // Configure sky and atmosphere
-            this.map3D.setSky({
-                "sky-color": "#0C2E4B",
-                "horizon-color": "#09112F",
-                "fog-color": "#09112F",
-                "fog-ground-blend": 0.5,
-                "horizon-fog-blend": 0.1,
-                "sky-horizon-blend": 1.0,
-                "atmosphere-blend": 0.5,
-            });
-            console.log('🌌 Sky configured');
-
-            // Add 3D layer
-            this.layer3D = new maptiler3d.Layer3D("aircraft-3d-layer");
-            this.map3D.addLayer(this.layer3D);
-            console.log('🏗️ 3D layer added');
-
-            // Configure lighting
-            this.layer3D.setAmbientLight({ intensity: 2 });
-            this.layer3D.addPointLight("point-light", { intensity: 30 });
-            console.log('💡 Lighting configured');
-
-            console.log('✅ 3D map fully initialized');
-            
-        } catch (error) {
-            console.error('❌ 3D Map initialization failed:', error);
-            
-            // Show error message instead of loading
-            const container = document.getElementById('flight-3d-container');
-            if (container) {
-                container.innerHTML = `
-                    <div style="
-                        position: absolute; top: 50%; left: 50%; 
-                        transform: translate(-50%, -50%);
-                        background: rgba(255, 0, 0, 0.8); 
-                        color: white; padding: 20px; 
-                        border-radius: 8px; text-align: center;
-                    ">
-                        <h3>❌ 3D View Failed to Load</h3>
-                        <p>Error: ${error.message}</p>
-                        <p>Check browser console for details</p>
-                        <button onclick="tracker.toggle2DMapMode()" style="
-                            background: #007bff; color: white; border: none; 
-                            padding: 10px 20px; border-radius: 5px; cursor: pointer;
-                        ">Back to 2D Map</button>
-                    </div>
-                `;
-            }
-        }
-    }
 
 
-    async update3DAircraft(data) {
-        if (!this.layer3D || !data.flights) return;
-
-        // Remove loading indicator when we have real flights
-        const loadingElement = document.querySelector('.aircraft-3d-loading');
-        if (loadingElement && data.flights.length > 0) {
-            loadingElement.style.display = 'none';
-            console.log(`📡 Showing ${data.flights.length} real aircraft in 3D`);
-        }
-
-        // Store current flights for state management
-        this.currentFlights = data.flights;
-
-        // Update each aircraft with route-based animation
-        for (const flight of data.flights) {
-            const modelId = `aircraft-${flight.id}`;
-            
-            try {
-                // Check if aircraft model already exists
-                if (!this.aircraft3DModels.has(flight.id)) {
-                    // Add new aircraft model using local A321 model
-                    await this.layer3D.addMeshFromURL(
-                        modelId,
-                        "/static/models/aircraft/a321.glb",
-                        {
-                            lngLat: [flight.lon, flight.lat],
-                            heading: flight.heading || 0,
-                            scale: 200, // Much larger scale for maximum visibility
-                            altitude: 5000, // Lower altitude for better visibility
-                            altitudeReference: maptiler3d.AltitudeReference.MEAN_SEA_LEVEL,
-                        }
-                    );
-                    
-                    this.aircraft3DModels.set(flight.id, {
-                        modelId: modelId,
-                        flight: flight,
-                        departureAirport: [flight.dep_airport_lon || flight.lon, flight.dep_airport_lat || flight.lat],
-                        arrivalAirport: [flight.arr_airport_lon || flight.lon, flight.arr_airport_lat || flight.lat]
-                    });
-                    
-                    console.log(`✈️ Added 3D aircraft: ${flight.id} at real position [${flight.lon}, ${flight.lat}]`);
-                } else {
-                    // Update existing aircraft position with smooth animation
-                    const aircraftData = this.aircraft3DModels.get(flight.id);
-                    
-                    // Calculate heading based on movement direction
-                    const heading = this.calculateHeading(aircraftData.flight, flight);
-                    
-                    this.layer3D.modifyMesh(modelId, {
-                        lngLat: [flight.lon, flight.lat],
-                        heading: heading,
-                        altitude: 5000 // Keep at visible altitude
-                    });
-                    
-                    // Update stored flight data
-                    aircraftData.flight = flight;
-                    
-                    console.log(`🔄 Updated aircraft ${flight.id} to [${flight.lon}, ${flight.lat}] heading: ${heading.toFixed(1)}°`);
-                }
-
-            } catch (error) {
-                console.error(`❌ Error updating 3D aircraft ${flight.id}:`, error);
-            }
-        }
-
-        // Remove aircraft that are no longer active
-        this.aircraft3DModels.forEach((aircraftData, flightId) => {
-            const stillActive = data.flights.find(f => f.id === flightId);
-            if (!stillActive) {
-                try {
-                    this.layer3D.removeMesh(aircraftData.modelId);
-                    this.aircraft3DModels.delete(flightId);
-                    console.log(`🗑️ Removed inactive aircraft: ${flightId}`);
-                } catch (error) {
-                    console.error(`❌ Error removing aircraft ${flightId}:`, error);
-                }
-            }
-        });
-
-        // 📹 CAMERA FOLLOWING: Follow selected flight in 3D mode
-        this.follow3DCamera(data.flights);
-
-        // Update flight statistics
-        this.updateFlightStats(data.flights);
-    }
 
     calculateHeading(oldFlight, newFlight) {
         // Calculate heading based on curved flight path direction
@@ -2017,6 +1659,52 @@ class AircraftTracker {
         );
         
         return heading;
+    }
+
+    handleAircraftEdgeWrapping(flight) {
+        // Handle aircraft edge wrapping for trans-Pacific flights
+        const { lat, lon } = flight;
+        
+        // Get current map bounds to determine what's visible
+        const mapBounds = this.map.getBounds();
+        const mapWest = mapBounds.getWest();
+        const mapEast = mapBounds.getEast();
+        
+        let wrappedLon = lon;
+        
+        // Seamless edge wrapping algorithm
+        // The goal is to maintain visual continuity across the map edges
+        
+        if (lon > 170) {
+            // Aircraft approaching or past the eastern edge (International Date Line)
+            // Calculate the wrapped position to maintain seamless continuity
+            const distanceFromDateLine = lon - 180;
+            wrappedLon = -180 + distanceFromDateLine;
+            console.log(`🌏 SEAMLESS WRAP: ${lon}° → ${wrappedLon}° (crossing date line east→west)`);
+        } else if (lon < -170) {
+            // Aircraft approaching or past the western edge
+            const distanceFromDateLine = -180 - lon;
+            wrappedLon = 180 - distanceFromDateLine;
+            console.log(`🌏 SEAMLESS WRAP: ${lon}° → ${wrappedLon}° (crossing date line west→east)`);
+        }
+        
+        // Additional check for map viewport boundaries
+        if (lon > mapEast + 10) {
+            // Aircraft is way beyond the eastern visible area
+            wrappedLon = mapWest + ((lon - mapEast) % 360);
+            console.log(`🗺️ VIEWPORT WRAP: ${lon}° → ${wrappedLon}° (east boundary)`);
+        } else if (lon < mapWest - 10) {
+            // Aircraft is way beyond the western visible area
+            wrappedLon = mapEast - ((mapWest - lon) % 360);
+            console.log(`🗺️ VIEWPORT WRAP: ${lon}° → ${wrappedLon}° (west boundary)`);
+        }
+        
+        // Debug logging for edge cases
+        if (Math.abs(lon) > 165) {
+            console.log(`📍 Aircraft position: ${lat.toFixed(2)}°, ${lon.toFixed(2)}° → wrapped: ${wrappedLon.toFixed(2)}°`);
+        }
+        
+        return { lat, lon: wrappedLon };
     }
 
     calculateCurvedPathHeading(lat1, lon1, lat2, lon2, progress) {
@@ -2095,8 +1783,8 @@ class AircraftTracker {
                     <div class="flight-details">
                         <div>Route: ${flight.route}</div>
                         <div>Progress: ${flight.progress.toFixed(1)}%</div>
-                        <div>Speed: ${flight.ground_speed} kt</div>
-                        <div>Alt: ${flight.altitude} ft</div>
+                        <div>Speed: ${flight.ground_speed || flight.speed || flight.groundspeed || 'N/A'} kt</div>
+                        <div>Alt: ${flight.altitude || flight.altitude_ft || Math.round((flight.altitude_meters || 0) * 3.28084) || 'N/A'} ft</div>
                     </div>
                 </div>
                 `;
@@ -2141,22 +1829,9 @@ class AircraftTracker {
         if (!flight) return;
 
         if (this.isGlobeMode && this.globeMap) {
-            // Globe mode: follow flight like 3D mode
-            this.followFlightOnGlobe(flight);
+            // Globe mode: follow flight (initial selection)
+            this.followFlightOnGlobe(flight, true);
             console.log(`🌍 Focused on flight: ${flightId} in globe mode`);
-        } else if (this.is3DMode && this.map3D) {
-            // Tutorial-style route animation: center on aircraft and follow
-            this.map3D.setCenter([flight.lon, flight.lat]);
-            this.map3D.setZoom(8); // Good zoom level to see aircraft
-            this.map3D.setPitch(60); // Nice 3D angle
-            
-            // Set this flight as the one to follow
-            this.followingFlight = flight;
-            
-            // Start following the flight automatically (like tutorial's trackFlight)
-            this.startFlightTracking(flight);
-            
-            console.log(`🎯 Focused on flight: ${flightId} - now tracking route`);
         } else if (this.map) {
             this.map.setView([flight.lat, flight.lon], 8);
             console.log(`🎯 Focused on flight: ${flightId}`);
@@ -2433,11 +2108,15 @@ class AircraftTracker {
         if (this.selectedFlight === flightId) {
             // Deselect if already selected - switch to free camera
             this.selectedFlight = null;
+            this.followingFlight = null; // Stop following
             console.log(`📹 FREE CAMERA: Deselected flight ${flightId}, camera is now free to move`);
         } else {
             // Select new flight - lock camera to this flight
             this.selectedFlight = flightId;
             console.log(`📹 CAMERA LOCKED: Selected flight ${flightId}, camera will follow this aircraft`);
+            
+            // Focus camera on the selected flight
+            this.focusOnFlight(flightId);
         }
         
         console.log(`🔍 DEBUG: After toggle, selectedFlight = ${this.selectedFlight}`);
@@ -3347,456 +3026,6 @@ class AircraftTracker {
         console.log('🧹 All route visualizations cleared');
     }
 
-    initWeatherSystem() {
-        console.log('🌦️ Initializing weather system...');
-        
-        // Generate initial weather for all airports
-        this.generateRandomWeather();
-        
-        // Update weather every 2-5 minutes
-        setInterval(() => {
-            this.updateWeather();
-        }, (2 + Math.random() * 3) * 60000); // 2-5 minutes
-        
-        console.log('✅ Weather system initialized');
-    }
-
-    generateRandomWeather() {
-        const airports = ['KJFK', 'KLAX', 'EGLL', 'EDDF', 'RJTT', 'OMDB', 'KATL', 'KORD', 'KBOS', 'KDCA', 'KLAS', 'KMCO', 'KSFO', 'YSSY'];
-        
-        airports.forEach(airportCode => {
-            const weather = this.generateWeatherForAirport(airportCode);
-            this.weatherSystem.currentWeather.set(airportCode, weather);
-            this.addWeatherLayer(airportCode, weather);
-        });
-        
-        console.log(`🌤️ Generated weather for ${airports.length} airports`);
-    }
-
-    generateWeatherForAirport(airportCode) {
-        // Weight weather types based on realism
-        const weatherChances = {
-            'clear': 0.4,      // 40% chance - most common
-            'rain': 0.25,      // 25% chance
-            'fog': 0.15,       // 15% chance
-            'wind': 0.1,       // 10% chance - strong winds
-            'storm': 0.07,     // 7% chance
-            'snow': 0.03       // 3% chance - rare except winter
-        };
-        
-        // Adjust based on location (simplified)
-        if (['YSSY', 'OMDB'].includes(airportCode)) {
-            weatherChances.snow = 0; // No snow in warm climates
-            weatherChances.clear = 0.6;
-        }
-        
-        const random = Math.random();
-        let cumulative = 0;
-        
-        for (const [type, chance] of Object.entries(weatherChances)) {
-            cumulative += chance;
-            if (random <= cumulative) {
-                return {
-                    type: type,
-                    intensity: this.getWeatherIntensity(type),
-                    visibility: this.getVisibility(type),
-                    windSpeed: Math.floor(Math.random() * 30) + 5, // 5-35 knots
-                    temperature: Math.floor(Math.random() * 40) + 10, // 10-50°C
-                    pressure: Math.floor(Math.random() * 50) + 990, // 990-1040 hPa
-                    timestamp: Date.now(),
-                    duration: (Math.random() * 60 + 30) * 60000 // 30-90 minutes
-                };
-            }
-        }
-        
-        // Fallback to clear weather
-        return {
-            type: 'clear',
-            intensity: 'light',
-            visibility: 10,
-            windSpeed: 8,
-            temperature: 22,
-            pressure: 1013,
-            timestamp: Date.now(),
-            duration: 60 * 60000
-        };
-    }
-
-    getWeatherIntensity(type) {
-        const intensities = {
-            'clear': 'none',
-            'rain': ['light', 'moderate', 'heavy'][Math.floor(Math.random() * 3)],
-            'storm': ['moderate', 'severe'][Math.floor(Math.random() * 2)],
-            'snow': ['light', 'moderate', 'heavy'][Math.floor(Math.random() * 3)],
-            'fog': ['light', 'dense'][Math.floor(Math.random() * 2)],
-            'wind': ['moderate', 'strong', 'severe'][Math.floor(Math.random() * 3)]
-        };
-        
-        return intensities[type] || 'light';
-    }
-
-    getVisibility(type) {
-        const visibilityRanges = {
-            'clear': 10,
-            'rain': Math.random() * 3 + 4,      // 4-7 km
-            'storm': Math.random() * 2 + 2,     // 2-4 km
-            'snow': Math.random() * 3 + 3,      // 3-6 km
-            'fog': Math.random() * 1 + 0.5,     // 0.5-1.5 km
-            'wind': Math.random() * 3 + 6       // 6-9 km
-        };
-        
-        return Math.round((visibilityRanges[type] || 10) * 10) / 10;
-    }
-
-    addWeatherLayer(airportCode, weather) {
-        // Check if map is initialized
-        if (!this.map) {
-            console.warn('⚠️ Map not initialized, skipping weather layer');
-            return;
-        }
-
-        const airport = this.AIRPORTS[airportCode];
-        if (!airport) {
-            console.warn(`⚠️ Airport ${airportCode} not found`);
-            return;
-        }
-
-        // Remove existing weather layer
-        if (this.weatherSystem.weatherLayers.has(airportCode)) {
-            this.map.removeLayer(this.weatherSystem.weatherLayers.get(airportCode));
-        }
-
-        const weatherLayer = this.createWeatherVisualization(airport, weather);
-        if (weatherLayer) {
-            weatherLayer.addTo(this.map);
-            this.weatherSystem.weatherLayers.set(airportCode, weatherLayer);
-        }
-
-        console.log(`🌧️ Added ${weather.type} weather at ${airportCode} (${weather.intensity})`);
-    }
-
-    createWeatherVisualization(airport, weather) {
-        const radius = this.getWeatherRadius(weather);
-        const color = this.getWeatherColor(weather);
-        const opacity = this.getWeatherOpacity(weather);
-
-        switch (weather.type) {
-            case 'rain':
-                return this.createRainLayer(airport, radius, weather.intensity);
-            
-            case 'storm':
-                return this.createStormLayer(airport, radius, weather.intensity);
-            
-            case 'snow':
-                return this.createSnowLayer(airport, radius, weather.intensity);
-            
-            case 'fog':
-                return this.createFogLayer(airport, radius, weather.intensity);
-            
-            case 'wind':
-                return this.createWindLayer(airport, radius, weather.intensity);
-            
-            default:
-                return null; // Clear weather - no visualization
-        }
-    }
-
-    getWeatherRadius(weather) {
-        const baseRadius = {
-            'rain': 15000,    // 15km
-            'storm': 25000,   // 25km
-            'snow': 20000,    // 20km
-            'fog': 10000,     // 10km
-            'wind': 30000     // 30km
-        };
-
-        const intensityMultiplier = {
-            'light': 0.7,
-            'moderate': 1.0,
-            'heavy': 1.4,
-            'severe': 1.8,
-            'dense': 1.2,
-            'strong': 1.3
-        };
-
-        const base = baseRadius[weather.type] || 15000;
-        const multiplier = intensityMultiplier[weather.intensity] || 1.0;
-        
-        return base * multiplier;
-    }
-
-    getWeatherColor(weather) {
-        const colors = {
-            'rain': '#4A90E2',
-            'storm': '#8B4E8C',
-            'snow': '#E8F4FD',
-            'fog': '#B0BEC5',
-            'wind': '#FFC107'
-        };
-        
-        return colors[weather.type] || '#CCCCCC';
-    }
-
-    getWeatherOpacity(weather) {
-        const opacities = {
-            'light': 0.3,
-            'moderate': 0.5,
-            'heavy': 0.7,
-            'severe': 0.8,
-            'dense': 0.6,
-            'strong': 0.4
-        };
-        
-        return opacities[weather.intensity] || 0.3;
-    }
-
-    createRainLayer(airport, radius, intensity) {
-        const opacity = this.getWeatherOpacity({ intensity });
-        
-        const rainLayer = L.layerGroup();
-        
-        // Main rain area
-        const rainCircle = L.circle([airport.lat, airport.lon], {
-            radius: radius,
-            fillColor: '#4A90E2',
-            color: '#2E5C8A',
-            weight: 2,
-            opacity: 0.8,
-            fillOpacity: opacity,
-            className: 'weather-rain'
-        });
-        
-        // Add animated rain effect
-        const rainMarker = L.divIcon({
-            className: 'weather-icon rain-icon',
-            html: `<div class="rain-animation ${intensity}">
-                      <i class="fas fa-cloud-rain" style="color: #4A90E2; font-size: 20px;"></i>
-                      <div class="rain-drops"></div>
-                   </div>`,
-            iconSize: [40, 40],
-            iconAnchor: [20, 20]
-        });
-        
-        const rainIconMarker = L.marker([airport.lat, airport.lon], { icon: rainMarker });
-        
-        rainLayer.addLayer(rainCircle);
-        rainLayer.addLayer(rainIconMarker);
-        
-        return rainLayer;
-    }
-
-    createStormLayer(airport, radius, intensity) {
-        const opacity = this.getWeatherOpacity({ intensity });
-        
-        const stormLayer = L.layerGroup();
-        
-        // Main storm area with pulsing effect
-        const stormCircle = L.circle([airport.lat, airport.lon], {
-            radius: radius,
-            fillColor: '#8B4E8C',
-            color: '#5A2D5C',
-            weight: 3,
-            opacity: 0.9,
-            fillOpacity: opacity,
-            className: 'weather-storm pulsing'
-        });
-        
-        // Lightning effect marker
-        const stormMarker = L.divIcon({
-            className: 'weather-icon storm-icon',
-            html: `<div class="storm-animation ${intensity}">
-                      <i class="fas fa-bolt" style="color: #FFD700; font-size: 24px;"></i>
-                      <div class="lightning-flash"></div>
-                   </div>`,
-            iconSize: [50, 50],
-            iconAnchor: [25, 25]
-        });
-        
-        const stormIconMarker = L.marker([airport.lat, airport.lon], { icon: stormMarker });
-        
-        stormLayer.addLayer(stormCircle);
-        stormLayer.addLayer(stormIconMarker);
-        
-        return stormLayer;
-    }
-
-    createSnowLayer(airport, radius, intensity) {
-        const opacity = this.getWeatherOpacity({ intensity });
-        
-        const snowLayer = L.layerGroup();
-        
-        const snowCircle = L.circle([airport.lat, airport.lon], {
-            radius: radius,
-            fillColor: '#E8F4FD',
-            color: '#B3D9F2',
-            weight: 2,
-            opacity: 0.7,
-            fillOpacity: opacity,
-            className: 'weather-snow'
-        });
-        
-        const snowMarker = L.divIcon({
-            className: 'weather-icon snow-icon',
-            html: `<div class="snow-animation ${intensity}">
-                      <i class="fas fa-snowflake" style="color: #E8F4FD; font-size: 20px;"></i>
-                      <div class="snow-particles"></div>
-                   </div>`,
-            iconSize: [40, 40],
-            iconAnchor: [20, 20]
-        });
-        
-        const snowIconMarker = L.marker([airport.lat, airport.lon], { icon: snowMarker });
-        
-        snowLayer.addLayer(snowCircle);
-        snowLayer.addLayer(snowIconMarker);
-        
-        return snowLayer;
-    }
-
-    createFogLayer(airport, radius, intensity) {
-        const opacity = this.getWeatherOpacity({ intensity });
-        
-        const fogLayer = L.layerGroup();
-        
-        const fogCircle = L.circle([airport.lat, airport.lon], {
-            radius: radius,
-            fillColor: '#B0BEC5',
-            color: '#78909C',
-            weight: 1,
-            opacity: 0.6,
-            fillOpacity: opacity,
-            className: 'weather-fog'
-        });
-        
-        const fogMarker = L.divIcon({
-            className: 'weather-icon fog-icon',
-            html: `<div class="fog-animation ${intensity}">
-                      <i class="fas fa-smog" style="color: #B0BEC5; font-size: 18px;"></i>
-                      <div class="fog-particles"></div>
-                   </div>`,
-            iconSize: [35, 35],
-            iconAnchor: [17, 17]
-        });
-        
-        const fogIconMarker = L.marker([airport.lat, airport.lon], { icon: fogMarker });
-        
-        fogLayer.addLayer(fogCircle);
-        fogLayer.addLayer(fogIconMarker);
-        
-        return fogLayer;
-    }
-
-    createWindLayer(airport, radius, intensity) {
-        const opacity = this.getWeatherOpacity({ intensity });
-        
-        const windLayer = L.layerGroup();
-        
-        const windCircle = L.circle([airport.lat, airport.lon], {
-            radius: radius,
-            fillColor: '#FFC107',
-            color: '#FF8F00',
-            weight: 2,
-            opacity: 0.6,
-            fillOpacity: opacity * 0.5, // Lower opacity for wind
-            className: 'weather-wind'
-        });
-        
-        const windMarker = L.divIcon({
-            className: 'weather-icon wind-icon',
-            html: `<div class="wind-animation ${intensity}">
-                      <i class="fas fa-wind" style="color: #FFC107; font-size: 20px;"></i>
-                      <div class="wind-lines"></div>
-                   </div>`,
-            iconSize: [40, 40],
-            iconAnchor: [20, 20]
-        });
-        
-        const windIconMarker = L.marker([airport.lat, airport.lon], { icon: windMarker });
-        
-        windLayer.addLayer(windCircle);
-        windLayer.addLayer(windIconMarker);
-        
-        return windLayer;
-    }
-
-    updateWeather() {
-        console.log('🌦️ Updating weather conditions...');
-        
-        // 30% chance to change weather at each airport
-        this.weatherSystem.currentWeather.forEach((weather, airportCode) => {
-            if (Math.random() < 0.3) {
-                const newWeather = this.generateWeatherForAirport(airportCode);
-                this.weatherSystem.currentWeather.set(airportCode, newWeather);
-                this.addWeatherLayer(airportCode, newWeather);
-                
-                console.log(`🌤️ ${airportCode}: ${weather.type} → ${newWeather.type}`);
-            }
-        });
-        
-        // Broadcast weather update to show notifications
-        this.showWeatherNotification();
-    }
-
-    showWeatherNotification() {
-        // Show a brief notification about weather changes
-        const notification = document.createElement('div');
-        notification.className = 'weather-notification';
-        notification.innerHTML = `
-            <i class="fas fa-cloud"></i>
-            Weather conditions updated
-        `;
-        notification.style.cssText = `
-            position: fixed;
-            top: 80px;
-            right: 20px;
-            background: rgba(45, 45, 45, 0.95);
-            color: white;
-            padding: 10px 15px;
-            border-radius: 5px;
-            z-index: 2000;
-            font-size: 14px;
-            border-left: 4px solid #4CAF50;
-        `;
-        
-        document.body.appendChild(notification);
-        
-        // Remove after 3 seconds
-        setTimeout(() => {
-            if (notification.parentNode) {
-                notification.parentNode.removeChild(notification);
-            }
-        }, 3000);
-    }
-
-    toggleWeather() {
-        this.weatherSystem.enabled = !this.weatherSystem.enabled;
-        const button = document.getElementById('toggle-weather');
-        
-        if (this.weatherSystem.enabled) {
-            button.classList.add('active');
-            button.innerHTML = '<i class="fas fa-cloud"></i> Weather';
-            console.log('🌦️ Weather system enabled');
-            
-            // Show all weather layers
-            this.weatherSystem.weatherLayers.forEach((layer, airportCode) => {
-                layer.addTo(this.map);
-            });
-            
-            // Generate weather if none exists
-            if (this.weatherSystem.currentWeather.size === 0) {
-                this.generateRandomWeather();
-            }
-        } else {
-            button.classList.remove('active');
-            button.innerHTML = '<i class="fas fa-cloud-off"></i> Weather';
-            console.log('🌦️ Weather system disabled');
-            
-            // Hide all weather layers
-            this.weatherSystem.weatherLayers.forEach((layer, airportCode) => {
-                this.map.removeLayer(layer);
-            });
-        }
-    }
 
     toggleLegend() {
         this.legendVisible = !this.legendVisible;
@@ -3895,7 +3124,6 @@ class AircraftTracker {
         if (aircraft.status) {
             // In-flight aircraft
             const compassHeading = ((aircraft.heading || 0) + 360) % 360;
-            const weatherImpact = this.checkWeatherImpact(aircraft);
             
             detailsHTML += `
                 <div class="info-detail-item">
@@ -3981,97 +3209,6 @@ class AircraftTracker {
         document.getElementById('info-panel').style.display = 'none';
     }
 
-    checkWeatherImpact(flight) {
-        if (!this.weatherSystem.enabled) {
-            return { message: null, color: 'white' };
-        }
-
-        // Check weather at nearby airports (simplified impact calculation)
-        const nearbyWeather = this.findNearbyWeather(flight.lat, flight.lon);
-        if (!nearbyWeather) {
-            return { message: null, color: 'white' };
-        }
-
-        const { weather, distance } = nearbyWeather;
-        
-        // Weather affects flights within range
-        if (distance > this.getWeatherRadius(weather) / 1000) {
-            return { message: null, color: 'white' };
-        }
-
-        switch (weather.type) {
-            case 'storm':
-                return { 
-                    message: weather.intensity === 'severe' ? 'SEVERE WEATHER - DIVERTING' : 'Storm affecting flight',
-                    color: '#8B4E8C'
-                };
-            case 'fog':
-                return { 
-                    message: weather.intensity === 'dense' ? 'Low visibility - Reduced speed' : 'Light fog conditions',
-                    color: '#B0BEC5'
-                };
-            case 'wind':
-                if (weather.intensity === 'severe') {
-                    return { message: 'Strong winds - Turbulence expected', color: '#FFC107' };
-                }
-                break;
-            case 'snow':
-                if (weather.intensity === 'heavy') {
-                    return { message: 'Heavy snow - Approach delays possible', color: '#E8F4FD' };
-                }
-                break;
-            case 'rain':
-                if (weather.intensity === 'heavy') {
-                    return { message: 'Heavy rain - Reduced visibility', color: '#4A90E2' };
-                }
-                break;
-        }
-
-        return { message: null, color: 'white' };
-    }
-
-    findNearbyWeather(lat, lon) {
-        let closestWeather = null;
-        let minDistance = Infinity;
-
-        this.weatherSystem.currentWeather.forEach((weather, airportCode) => {
-            const airports = {
-                'KJFK': { lat: 40.6413, lon: -73.7781 },
-                'KLAX': { lat: 33.9425, lon: -118.4081 },
-                'EGLL': { lat: 51.4700, lon: -0.4543 },
-                'EDDF': { lat: 50.0379, lon: 8.5622 },
-                'RJTT': { lat: 35.7653, lon: 140.3864 },
-                'OMDB': { lat: 25.2532, lon: 55.3657 },
-                'KATL': { lat: 33.6407, lon: -84.4277 },
-                'KORD': { lat: 41.9742, lon: -87.9073 },
-                'KBOS': { lat: 42.3656, lon: -71.0096 },
-                'KDCA': { lat: 38.8512, lon: -77.0402 },
-                'KLAS': { lat: 36.0840, lon: -115.1537 },
-                'KMCO': { lat: 28.4312, lon: -81.3081 },
-                'KSFO': { lat: 37.6213, lon: -122.3790 },
-                'YSSY': { lat: -33.9399, lon: 151.1753 }
-            };
-
-            const airport = airports[airportCode];
-            if (!airport) return;
-
-            // Calculate distance using Haversine formula (simplified)
-            const deltaLat = (airport.lat - lat) * Math.PI / 180;
-            const deltaLon = (airport.lon - lon) * Math.PI / 180;
-            const a = Math.sin(deltaLat/2) * Math.sin(deltaLat/2) +
-                     Math.cos(lat * Math.PI / 180) * Math.cos(airport.lat * Math.PI / 180) *
-                     Math.sin(deltaLon/2) * Math.sin(deltaLon/2);
-            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-            const distance = 6371 * c; // Earth radius in km
-
-            if (distance < minDistance) {
-                minDistance = distance;
-                closestWeather = { weather, distance };
-            }
-        });
-
-        return closestWeather;
-    }
 
     // Tutorial System Methods
     checkTutorialCompleted() {

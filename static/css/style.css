@@ -659,57 +659,6 @@ select:focus, input:focus {
     color: #fff;
 }
 
-/* 3D Flight View Styles */
-.flight-3d-viewer {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: #000;
-}
-
-.flight-3d-container {
-    width: 100%;
-    height: 100%;
-    position: relative;
-}
-
-.flight-3d-exit {
-    position: absolute;
-    top: 20px;
-    left: 20px;
-    z-index: 1000;
-}
-
-.aircraft-3d-loading {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    background: rgba(0, 0, 0, 0.8);
-    padding: 20px;
-    border-radius: 8px;
-    color: white;
-    font-size: 16px;
-    z-index: 1000;
-}
-
-.aircraft-3d-loading i {
-    margin-right: 10px;
-}
-
-
-.map-3d-controls {
-    position: absolute;
-    top: 20px;
-    left: 20px;
-    z-index: 1000;
-}
-
-.map-3d-controls .btn {
-    margin-right: 10px;
-}
 
 /* Flight item styles for clickable list */
 .flight-item {
@@ -782,7 +731,7 @@ select:focus, input:focus {
     gap: 2px;
 }
 
-/* Button active states for 3D controls */
+/* Button active states */
 .btn.active {
     background: #4CAF50 !important;
     border-color: #4CAF50 !important;
@@ -791,6 +740,21 @@ select:focus, input:focus {
 /* MapTiler container styles */
 .maplibregl-map {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* Map Mode Controls */
+.map-mode-controls {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    z-index: 1000;
+    display: flex;
+    gap: 10px;
+}
+
+.map-mode-controls .btn {
+    padding: 8px 12px;
+    font-size: 0.9rem;
 }
 
 /* Hide maplibre controls that conflict with our UI */
@@ -1018,11 +982,6 @@ select:focus, input:focus {
     font-size: 0.9rem;
 }
 
-.weather-legend {
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid #555;
-}
 
 /* Scrollbars */
 .sidebar::-webkit-scrollbar,
@@ -1054,7 +1013,7 @@ select:focus, input:focus {
     background: #666;
 }
 
-/* 3D View Components */
+/* View Components */
 .view-toggle {
     margin-bottom: 15px;
     display: flex;
@@ -1071,176 +1030,8 @@ select:focus, input:focus {
     color: white;
 }
 
-/* 3D Gallery */
-.fleet-3d-gallery,
-.marketplace-3d-gallery {
-    display: flex;
-    flex-direction: column;
-    height: 400px;
-}
 
-.aircraft-3d-container {
-    flex: 1;
-    background: #1a1a1a;
-    border: 1px solid #444;
-    border-radius: 6px;
-    position: relative;
-    overflow: hidden;
-    margin-bottom: 10px;
-}
 
-.aircraft-3d-info {
-    background: #444;
-    padding: 15px;
-    border-radius: 6px;
-    min-height: 80px;
-}
-
-.aircraft-3d-info h5 {
-    color: #4CAF50;
-    margin-bottom: 10px;
-}
-
-.aircraft-3d-info p {
-    margin-bottom: 5px;
-    font-size: 0.9rem;
-    color: #ccc;
-}
-
-/* 3D Controls */
-.aircraft-3d-controls {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    z-index: 100;
-    display: flex;
-    gap: 5px;
-}
-
-.aircraft-3d-controls .btn {
-    padding: 5px 8px;
-    font-size: 0.7rem;
-    opacity: 0.8;
-}
-
-.aircraft-3d-controls .btn:hover {
-    opacity: 1;
-}
-
-/* 3D Model Navigation */
-.model-navigation {
-    position: absolute;
-    bottom: 10px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 5px;
-    z-index: 100;
-}
-
-.model-nav-btn {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    background: rgba(68, 68, 68, 0.9);
-    border: 1px solid #666;
-    color: white;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    font-size: 0.8rem;
-    transition: all 0.3s ease;
-}
-
-.model-nav-btn:hover {
-    background: rgba(76, 175, 80, 0.9);
-    border-color: #4CAF50;
-}
-
-.model-nav-btn.active {
-    background: #4CAF50;
-    border-color: #4CAF50;
-}
-
-/* 3D Loading Indicator */
-.aircraft-3d-loading {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    color: #4CAF50;
-    font-size: 1.2rem;
-    z-index: 50;
-}
-
-.aircraft-3d-loading i {
-    animation: spin 1s infinite linear;
-}
-
-@keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-}
-
-/* 3D Error State */
-.aircraft-3d-error {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    text-align: center;
-    color: #f44336;
-    z-index: 50;
-}
-
-.aircraft-3d-error i {
-    font-size: 2rem;
-    margin-bottom: 10px;
-}
-
-/* 3D Flight Mode */
-.map-3d-controls {
-    position: absolute;
-    top: 20px;
-    left: 20px;
-    z-index: 1000;
-}
-
-.flight-3d-viewer {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 5;
-    background: #000;
-}
-
-.flight-3d-container {
-    width: 100%;
-    height: 100%;
-    position: relative;
-}
-
-.flight-3d-controls {
-    position: absolute;
-    bottom: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 10px;
-    z-index: 100;
-    background: rgba(45, 45, 45, 0.9);
-    padding: 10px;
-    border-radius: 8px;
-    border: 1px solid #666;
-}
-
-.flight-3d-controls .btn {
-    padding: 8px 16px;
-    font-size: 0.9rem;
-}
 
 .flight-info-overlay {
     position: absolute;
@@ -1313,38 +1104,12 @@ select:focus, input:focus {
         grid-template-columns: 1fr;
     }
     
-    .fleet-3d-gallery,
-    .marketplace-3d-gallery {
-        height: 300px;
-    }
     
     .view-toggle {
         flex-direction: column;
     }
 }
 
-/* 3D Flight Mode Labels */
-.flight-3d-label {
-    position: absolute !important;
-    background: rgba(0, 0, 0, 0.8) !important;
-    color: white !important;
-    padding: 2px 6px !important;
-    border-radius: 3px !important;
-    font-size: 12px !important;
-    pointer-events: none !important;
-    z-index: 100 !important;
-    font-family: 'Segoe UI', sans-serif !important;
-    white-space: nowrap !important;
-}
-
-/* 3D Scene Enhancements */
-.flight-3d-container canvas {
-    border-radius: 8px;
-}
-
-.flight-3d-viewer {
-    background: linear-gradient(to bottom, #87CEEB 0%, #98D8E8 50%, #B6E4E8 100%);
-}
 
 /* Button state improvements */
 .btn.active {
@@ -1375,80 +1140,7 @@ select:focus, input:focus {
     }
 }
 
-.aircraft-3d-container {
-    animation: flyIn 0.5s ease-out;
-}
 
-/* Large 3D Popup Styles */
-.large-3d-popup {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.9);
-    z-index: 10000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.large-3d-content {
-    background: #2d2d2d;
-    border-radius: 10px;
-    width: 90%;
-    height: 90%;
-    max-width: 1200px;
-    max-height: 800px;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
-}
-
-.large-3d-header {
-    background: #333;
-    padding: 15px 20px;
-    border-radius: 10px 10px 0 0;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid #444;
-}
-
-.large-3d-header h3 {
-    color: #fff;
-    margin: 0;
-    font-size: 1.4rem;
-}
-
-.large-3d-container {
-    flex: 1;
-    position: relative;
-    background: #1a1a1a;
-    border-radius: 0 0 10px 10px;
-}
-
-.large-3d-info {
-    background: #333;
-    padding: 15px 20px;
-    border-top: 1px solid #444;
-    border-radius: 0 0 10px 10px;
-    color: #ccc;
-}
-
-.loading-indicator {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    color: #4CAF50;
-    font-size: 1.2rem;
-}
-
-#close-large-3d {
-    padding: 8px 12px;
-    font-size: 1rem;
-}
 
 /* Aircraft Actions */
 .aircraft-actions {
@@ -1465,355 +1157,6 @@ select:focus, input:focus {
     min-width: 60px;
 }
 
-/* Weather System Animations */
-.weather-icon {
-    background: transparent !important;
-    border: none !important;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-}
-
-/* Rain Animation */
-.rain-animation {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.rain-drops {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-}
-
-.rain-drops::before,
-.rain-drops::after {
-    content: '';
-    position: absolute;
-    top: -10px;
-    width: 2px;
-    height: 15px;
-    background: linear-gradient(to bottom, transparent, #4A90E2, transparent);
-    animation: rainDrop 0.8s infinite linear;
-}
-
-.rain-drops::before {
-    left: 8px;
-    animation-delay: 0s;
-}
-
-.rain-drops::after {
-    left: 24px;
-    animation-delay: 0.3s;
-}
-
-.rain-animation.moderate .rain-drops::before,
-.rain-animation.moderate .rain-drops::after {
-    animation-duration: 0.6s;
-}
-
-.rain-animation.heavy .rain-drops::before,
-.rain-animation.heavy .rain-drops::after {
-    animation-duration: 0.4s;
-}
-
-@keyframes rainDrop {
-    0% {
-        top: -15px;
-        opacity: 0;
-    }
-    10% {
-        opacity: 1;
-    }
-    90% {
-        opacity: 1;
-    }
-    100% {
-        top: 45px;
-        opacity: 0;
-    }
-}
-
-/* Storm Animation */
-.storm-animation {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.lightning-flash {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: radial-gradient(circle, rgba(255, 215, 0, 0.6) 0%, transparent 70%);
-    animation: lightning 3s infinite;
-    pointer-events: none;
-}
-
-.storm-animation.severe .lightning-flash {
-    animation-duration: 1.5s;
-}
-
-@keyframes lightning {
-    0%, 90%, 100% {
-        opacity: 0;
-    }
-    5%, 10% {
-        opacity: 1;
-    }
-    15%, 20% {
-        opacity: 0.3;
-    }
-    25% {
-        opacity: 1;
-    }
-}
-
-/* Snow Animation */
-.snow-animation {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.snow-particles {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-}
-
-.snow-particles::before,
-.snow-particles::after {
-    content: '❄';
-    position: absolute;
-    color: #E8F4FD;
-    font-size: 8px;
-    animation: snowFall 2s infinite linear;
-}
-
-.snow-particles::before {
-    left: 6px;
-    animation-delay: 0s;
-}
-
-.snow-particles::after {
-    left: 26px;
-    animation-delay: 1s;
-    font-size: 6px;
-}
-
-.snow-animation.moderate .snow-particles::before,
-.snow-animation.moderate .snow-particles::after {
-    animation-duration: 1.5s;
-}
-
-.snow-animation.heavy .snow-particles::before,
-.snow-animation.heavy .snow-particles::after {
-    animation-duration: 1s;
-}
-
-@keyframes snowFall {
-    0% {
-        top: -10px;
-        opacity: 0;
-        transform: rotate(0deg);
-    }
-    10% {
-        opacity: 1;
-    }
-    90% {
-        opacity: 1;
-    }
-    100% {
-        top: 45px;
-        opacity: 0;
-        transform: rotate(360deg);
-    }
-}
-
-/* Fog Animation */
-.fog-animation {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.fog-particles {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: radial-gradient(circle, rgba(176, 190, 197, 0.3) 0%, transparent 70%);
-    animation: fogDrift 4s infinite ease-in-out;
-    pointer-events: none;
-}
-
-.fog-animation.dense .fog-particles {
-    background: radial-gradient(circle, rgba(176, 190, 197, 0.5) 0%, transparent 60%);
-    animation-duration: 3s;
-}
-
-@keyframes fogDrift {
-    0%, 100% {
-        transform: scale(1) translate(0, 0);
-        opacity: 0.3;
-    }
-    25% {
-        transform: scale(1.1) translate(-2px, 1px);
-        opacity: 0.6;
-    }
-    50% {
-        transform: scale(0.9) translate(2px, -1px);
-        opacity: 0.4;
-    }
-    75% {
-        transform: scale(1.05) translate(-1px, -2px);
-        opacity: 0.5;
-    }
-}
-
-/* Wind Animation */
-.wind-animation {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.wind-lines {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-}
-
-.wind-lines::before,
-.wind-lines::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: -10px;
-    width: 20px;
-    height: 2px;
-    background: linear-gradient(to right, transparent, #FFC107, transparent);
-    animation: windGust 1.5s infinite ease-in-out;
-}
-
-.wind-lines::before {
-    top: 40%;
-    animation-delay: 0s;
-}
-
-.wind-lines::after {
-    top: 60%;
-    animation-delay: 0.5s;
-    width: 15px;
-}
-
-.wind-animation.strong .wind-lines::before,
-.wind-animation.strong .wind-lines::after {
-    animation-duration: 1s;
-}
-
-.wind-animation.severe .wind-lines::before,
-.wind-animation.severe .wind-lines::after {
-    animation-duration: 0.7s;
-}
-
-@keyframes windGust {
-    0% {
-        left: -20px;
-        opacity: 0;
-    }
-    20% {
-        opacity: 1;
-    }
-    80% {
-        opacity: 1;
-    }
-    100% {
-        left: 50px;
-        opacity: 0;
-    }
-}
-
-/* Weather Circle Animations */
-.weather-storm.pulsing {
-    animation: stormPulse 2s infinite ease-in-out;
-}
-
-@keyframes stormPulse {
-    0%, 100% {
-        opacity: 0.6;
-        transform: scale(1);
-    }
-    50% {
-        opacity: 0.9;
-        transform: scale(1.05);
-    }
-}
-
-/* Weather notification styles */
-.weather-notification {
-    animation: slideInFromRight 0.3s ease-out;
-}
-
-@keyframes slideInFromRight {
-    from {
-        transform: translateX(100%);
-        opacity: 0;
-    }
-    to {
-        transform: translateX(0);
-        opacity: 1;
-    }
-}
-
-/* Weather layer base styles */
-.weather-rain,
-.weather-storm,
-.weather-snow,
-.weather-fog,
-.weather-wind {
-    transition: all 0.3s ease-in-out;
-}
-
-/* Weather intensity visual effects */
-.weather-icon i {
-    filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.5));
-    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.7);
-}
-
-/* Responsive weather icons */
-@media (max-width: 768px) {
-    .weather-icon {
-        transform: scale(0.8);
-    }
-    
-    .rain-drops::before,
-    .rain-drops::after,
-    .snow-particles::before,
-    .snow-particles::after {
-        font-size: 6px;
-    }
-}
 
 /* Tutorial System Styles */
 .tutorial-overlay {
@@ -2111,46 +1454,6 @@ select:focus, input:focus {
     font-size: 1.2rem;
 }
 
-/* Weather Types */
-.weather-types {
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
-    margin: 25px 0;
-}
-
-.weather-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 15px;
-    padding: 15px;
-    background: rgba(0, 0, 0, 0.3);
-    border-radius: 8px;
-    border: 1px solid #555;
-}
-
-.weather-item i {
-    font-size: 1.8rem;
-    margin-top: 5px;
-    filter: drop-shadow(0 0 5px currentColor);
-}
-
-.weather-item div {
-    flex: 1;
-}
-
-.weather-item strong {
-    color: white;
-    font-size: 1.1rem;
-    display: block;
-    margin-bottom: 5px;
-}
-
-.weather-item p {
-    color: #cccccc;
-    margin: 0;
-    font-size: 0.95rem;
-}
 
 /* Controls Demo */
 .controls-demo {
@@ -2415,8 +1718,7 @@ select:focus, input:focus {
     
     .feature-item,
     .control-item,
-    .showcase-item,
-    .weather-item {
+    .showcase-item {
         flex-direction: column;
         text-align: center;
         gap: 10px;

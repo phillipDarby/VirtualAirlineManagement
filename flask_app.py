@@ -57,11 +57,23 @@ def initialize_database_if_needed():
             if create_enhanced_aircraft_schema(db_path):
                 migrate_existing_data(db_path)
                 print("✅ Enhanced aircraft schema applied successfully!")
+                
+                # Verify airport values were created
+                import sqlite3
+                with sqlite3.connect(db_path) as conn:
+                    cursor = conn.cursor()
+                    cursor.execute('SELECT COUNT(*) FROM airport_aircraft_values')
+                    count = cursor.fetchone()[0]
+                    print(f"✅ Created {count} airport/aircraft value combinations")
+                    if count < 100:
+                        print("⚠️ Warning: Very few airport values created, this may cause selling price issues")
             else:
                 print("⚠️ Enhanced aircraft schema application failed")
         except Exception as e:
             print(f"⚠️ Could not apply enhanced aircraft schema: {e}")
             print("   Enhanced aircraft management features may not be available")
+            import traceback
+            traceback.print_exc()
     
     return db_path
 
@@ -151,41 +163,138 @@ def load_routes():
         print(f"Error loading routes: {e}")
         return []
 
-def calculate_curved_position(lat1, lon1, lat2, lon2, progress):
-    """Calculate position along curved 2D route path - matches frontend curve calculation"""
+def calculate_great_circle_position(lat1, lon1, lat2, lon2, progress):
+    """Calculate position along great circle route (shortest path on sphere)"""
     
-    # Calculate distance and direction
-    delta_lat = lat2 - lat1
-    delta_lon = lon2 - lon1
-    distance = math.sqrt(delta_lat * delta_lat + delta_lon * delta_lon)
+    # Convert degrees to radians
+    lat1_rad = math.radians(lat1)
+    lon1_rad = math.radians(lon1)
+    lat2_rad = math.radians(lat2)
+    lon2_rad = math.radians(lon2)
     
-    # For very short routes, use straight line
-    if distance < 5:
+    # Calculate the great circle distance
+    dlon = lon2_rad - lon1_rad
+    
+    # Handle longitude wrapping for trans-Pacific flights
+    # Choose the shorter path across the dateline
+    if abs(dlon) > math.pi:
+        if dlon > 0:
+            dlon = dlon - 2 * math.pi
+        else:
+            dlon = dlon + 2 * math.pi
+    
+    # For very short distances, use linear interpolation
+    great_circle_distance = math.acos(
+        math.sin(lat1_rad) * math.sin(lat2_rad) + 
+        math.cos(lat1_rad) * math.cos(lat2_rad) * math.cos(abs(dlon))
+    )
+    
+    if great_circle_distance < 0.001:  # Very short distance
         lat = lat1 + (lat2 - lat1) * progress
         lon = lon1 + (lon2 - lon1) * progress
+        # Handle longitude wrapping for display
+        if lon > 180:
+            lon -= 360
+        elif lon < -180:
+            lon += 360
         return lat, lon
     
-    # Calculate curve parameters for 2D map (same as frontend)
-    mid_lat = (lat1 + lat2) / 2
-    mid_lon = (lon1 + lon2) / 2
+    # Interpolation along great circle
+    A = math.sin((1 - progress) * great_circle_distance) / math.sin(great_circle_distance)
+    B = math.sin(progress * great_circle_distance) / math.sin(great_circle_distance)
     
-    # Curve offset based on distance - smaller for 2D map
-    curve_offset = min(distance * 0.15, 15)  # Max 15 degree offset
+    x = A * math.cos(lat1_rad) * math.cos(lon1_rad) + B * math.cos(lat2_rad) * math.cos(lon2_rad)
+    y = A * math.cos(lat1_rad) * math.sin(lon1_rad) + B * math.cos(lat2_rad) * math.sin(lon2_rad)
+    z = A * math.sin(lat1_rad) + B * math.sin(lat2_rad)
     
-    # Calculate perpendicular direction for curve
-    perp_lat = -delta_lon * (curve_offset / distance)
-    perp_lon = delta_lat * (curve_offset / distance)
-    
-    # Control point for curve
-    control_lat = mid_lat + perp_lat
-    control_lon = mid_lon + perp_lon
-    
-    # Quadratic Bezier curve formula
-    t = progress
-    lat = (1 - t) * (1 - t) * lat1 + 2 * (1 - t) * t * control_lat + t * t * lat2
-    lon = (1 - t) * (1 - t) * lon1 + 2 * (1 - t) * t * control_lon + t * t * lon2
+    # Convert back to lat/lon
+    lat = math.degrees(math.atan2(z, math.sqrt(x * x + y * y)))
+    lon = math.degrees(math.atan2(y, x))
     
     return lat, lon
+
+def calculate_great_circle_distance(lat1, lon1, lat2, lon2):
+    """Calculate great circle distance in nautical miles using Haversine formula"""
+    
+    # Convert degrees to radians
+    lat1_rad = math.radians(lat1)
+    lon1_rad = math.radians(lon1)
+    lat2_rad = math.radians(lat2)
+    lon2_rad = math.radians(lon2)
+    
+    # Haversine formula
+    dlat = lat2_rad - lat1_rad
+    dlon = lon2_rad - lon1_rad
+    
+    # Handle longitude wrapping (choose shorter path)
+    if abs(dlon) > math.pi:
+        if dlon > 0:
+            dlon = dlon - 2 * math.pi
+        else:
+            dlon = dlon + 2 * math.pi
+    
+    a = math.sin(dlat/2)**2 + math.cos(lat1_rad) * math.cos(lat2_rad) * math.sin(dlon/2)**2
+    c = 2 * math.asin(math.sqrt(a))
+    
+    # Earth radius in nautical miles
+    distance_nm = int(3440.065 * c)
+    return distance_nm
+
+def calculate_position_with_wrapping(lat1, lon1, lat2, lon2, progress):
+    """Calculate flight position with 2D map edge wrapping support"""
+    
+    # Use great circle calculation for realistic flight paths
+    lat, lon = calculate_great_circle_position(lat1, lon1, lat2, lon2, progress)
+    
+    # For 2D map display, we need to handle edge wrapping
+    # The map should show aircraft disappearing at one edge and appearing at the other
+    
+    # Determine if this is a trans-Pacific flight (crosses 180° longitude)
+    delta_lon = lon2 - lon1
+    crosses_dateline = abs(delta_lon) > 180
+    
+    # Calculate wrapped position for 2D display
+    display_lat = lat
+    display_lon = lon
+    needs_wrapping = False
+    wrap_side = None
+    
+    if crosses_dateline:
+        # For trans-Pacific flights, determine which side of the map to show aircraft on
+        if delta_lon > 180:  # Going westward across dateline
+            if progress < 0.5:
+                # Show on right side (positive longitude) until midpoint
+                if lon < 0:
+                    display_lon = lon + 360
+                    needs_wrapping = True
+                    wrap_side = "right"
+            else:
+                # Show on left side (negative longitude) after midpoint
+                if lon > 0:
+                    display_lon = lon - 360
+                    needs_wrapping = True
+                    wrap_side = "left"
+        elif delta_lon < -180:  # Going eastward across dateline
+            if progress < 0.5:
+                # Show on left side (negative longitude) until midpoint
+                if lon > 0:
+                    display_lon = lon - 360
+                    needs_wrapping = True
+                    wrap_side = "left"
+            else:
+                # Show on right side (positive longitude) after midpoint
+                if lon < 0:
+                    display_lon = lon + 360
+                    needs_wrapping = True
+                    wrap_side = "right"
+    
+    # Ensure longitude stays within display bounds (-180 to 180)
+    if display_lon > 180:
+        display_lon = display_lon - 360
+    elif display_lon < -180:
+        display_lon = display_lon + 360
+    
+    return display_lat, display_lon, needs_wrapping, wrap_side
 
 def load_assignments():
     """Load current route assignments for existing aircraft"""
@@ -321,8 +430,8 @@ def generate_active_flights(assignments, time_multiplier=1.0):
             else:
                 progress = raw_progress
                 
-            # Use curved path calculation for 2D map
-            flight_lat, flight_lon = calculate_curved_position(dep_lat, dep_lon, arr_lat, arr_lon, progress)
+            # Use great circle calculation for realistic flight paths
+            flight_lat, flight_lon, needs_wrapping, wrap_side = calculate_position_with_wrapping(dep_lat, dep_lon, arr_lat, arr_lon, progress)
             
             lat_diff = arr_lat - dep_lat
             lon_diff = arr_lon - dep_lon
@@ -361,8 +470,8 @@ def generate_active_flights(assignments, time_multiplier=1.0):
             else:
                 progress = raw_progress
                 
-            # Use curved path calculation for 2D map (return flight: arr -> dep)
-            flight_lat, flight_lon = calculate_curved_position(arr_lat, arr_lon, dep_lat, dep_lon, progress)
+            # Use great circle calculation for realistic flight paths (return flight: arr -> dep)
+            flight_lat, flight_lon, needs_wrapping, wrap_side = calculate_position_with_wrapping(arr_lat, arr_lon, dep_lat, dep_lon, progress)
             
             lat_diff = dep_lat - arr_lat
             lon_diff = dep_lon - arr_lon
@@ -515,7 +624,9 @@ def api_assignments():
 @app.route('/api/airports')
 def api_airports():
     """Get airport data"""
-    return jsonify({'success': True, 'airports': AIRPORTS})
+    # Always load fresh from database to avoid caching issues
+    fresh_airports = load_airports()
+    return jsonify({'success': True, 'airports': fresh_airports})
 
 @app.route('/api/marketplace')
 def api_marketplace():
@@ -1390,8 +1501,8 @@ def broadcast_aircraft_updates():
                                 # DEBUG: Log progress calculation
                                 print(f"🔍 Flight {flight.flight_number}: stored={stored_progress:.3f}, time_delta={time_since_last_update:.1f}s, incremental={incremental_progress:.3f}, final={progress:.3f}, speed={time_speed}x")
                                 
-                                # Calculate current position using the same curve logic
-                                current_lat, current_lon = calculate_curved_position(
+                                # Calculate current position using great circle route
+                                current_lat, current_lon, needs_wrapping, wrap_side = calculate_position_with_wrapping(
                                     origin_coords['lat'], origin_coords['lon'],
                                     dest_coords['lat'], dest_coords['lon'],
                                     progress
@@ -1824,6 +1935,35 @@ def reset_game():
                 else:
                     print("⚠️ Enhanced aircraft schema script not found")
                 
+                # IMPORTANT: Populate routes and airports after schema
+                populate_script = os.path.join(project_dir, 'scripts', 'populate_routes_and_airports.py')
+                if os.path.exists(populate_script):
+                    print("🌍 Populating routes and airports...")
+                    # Use uv run to ensure proper environment
+                    result_populate = subprocess.run(['uv', 'run', 'python', populate_script], 
+                                                   capture_output=True, text=True, cwd=project_dir)
+                    
+                    if result_populate.returncode == 0:
+                        print("✅ Routes and airports populated successfully")
+                        print(f"📊 Populate output: {result_populate.stdout}")
+                        
+                        # IMPORTANT: Regenerate airport values with full airport list
+                        try:
+                            from scripts.enhanced_aircraft_schema import regenerate_airport_values
+                            print("🔄 Regenerating airport values with full airport list...")
+                            if regenerate_airport_values(db_path):
+                                print("✅ Airport values regenerated successfully")
+                            else:
+                                print("⚠️ Airport values regeneration failed")
+                        except Exception as e:
+                            print(f"⚠️ Could not regenerate airport values: {e}")
+                        
+                    else:
+                        print(f"⚠️ Populate failed: {result_populate.stderr}")
+                        print(f"📊 Populate stdout: {result_populate.stdout}")
+                else:
+                    print("⚠️ Populate routes script not found")
+                
                 # IMPORTANT: Reinitialize global objects with new database
                 db_path = initialize_database_if_needed()
                 route_economics = RouteEconomics(db_path)
@@ -1912,11 +2052,18 @@ def api_change_base_airport():
     try:
         data = request.get_json()
         new_airport = data.get('airport_code')
+        monthly_cost = data.get('monthly_cost')
         
-        if not new_airport:
-            return jsonify({'success': False, 'message': 'Airport code required'})
+        if not new_airport or monthly_cost is None:
+            return jsonify({'success': False, 'message': 'Airport code and cost required'})
         
-        success = enhanced_aircraft_manager.update_base_airport(new_airport)
+        try:
+            monthly_cost = float(monthly_cost)
+        except (ValueError, TypeError):
+            return jsonify({'success': False, 'message': 'Invalid monthly_cost format'})
+        
+        # Call the enhanced aircraft manager to update base airport
+        success = enhanced_aircraft_manager.update_base_airport(new_airport, monthly_cost)
         
         if success:
             return jsonify({
@@ -2198,6 +2345,50 @@ def api_fleet_summary():
         return jsonify({'success': True, 'summary': summary})
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/fix_aircraft_values', methods=['POST'])
+def api_fix_aircraft_values():
+    """Manually fix corrupted aircraft values and apply enhanced schema"""
+    try:
+        from scripts.enhanced_aircraft_schema import create_enhanced_aircraft_schema, migrate_existing_data
+        
+        print("🔧 Manually applying enhanced aircraft schema...")
+        
+        # Apply schema (this will create airport values)
+        if create_enhanced_aircraft_schema(db_path):
+            # Run migration (this will fix corrupted values)
+            migrate_existing_data(db_path)
+            
+            # Verify results
+            import sqlite3
+            with sqlite3.connect(db_path) as conn:
+                cursor = conn.cursor()
+                cursor.execute('SELECT COUNT(*) FROM airport_aircraft_values')
+                airport_count = cursor.fetchone()[0]
+                
+                cursor.execute('SELECT COUNT(*) FROM owned_aircraft WHERE current_value > 1000000')
+                fixed_aircraft = cursor.fetchone()[0]
+                
+            return jsonify({
+                'success': True,
+                'message': f'Enhanced schema applied successfully',
+                'airport_values_created': airport_count,
+                'aircraft_with_proper_values': fixed_aircraft
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Failed to apply enhanced schema'
+            })
+            
+    except Exception as e:
+        print(f"Error applying enhanced schema: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'message': str(e)
+        }), 500
 
 if __name__ == '__main__':
     # Start background thread for aircraft updates

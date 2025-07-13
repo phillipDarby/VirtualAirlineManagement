@@ -412,14 +412,9 @@ class EnhancedAircraftManager {
             const data = await response.json();
             
             if (data.success) {
-                alert(`Flight created successfully! Flight ID: ${data.flight_id}`);
+                alert(`Flight created and started successfully! Your aircraft is now flying.`);
                 this.closeFlightModal();
                 this.loadEnhancedFleet(); // Refresh fleet display
-                
-                // Ask if user wants to start the flight immediately
-                if (confirm('Would you like to start this flight now?')) {
-                    this.startFlight(data.flight_id);
-                }
             } else {
                 alert(`Failed to create flight: ${data.message}`);
             }
@@ -535,7 +530,7 @@ class EnhancedAircraftManager {
             
             const sellingPrice = priceData.selling_price;
             
-            if (!confirm(`Sell ${aircraft.registration} for $${sellingPrice.toLocaleString()}?`)) {
+            if (!confirm(`Sell ${aircraft.registration} for $${(sellingPrice / 1000000).toFixed(1)}M?`)) {
                 return;
             }
             
@@ -606,7 +601,14 @@ class EnhancedAircraftManager {
     }
     
     async changeBaseAirport(airportCode) {
-        if (!confirm(`Change base airport to ${airportCode}? This will cost money.`)) {
+        // Find the airport's monthly cost from loaded base airports
+        const airport = this.baseAirports.find(a => a.airport_code === airportCode);
+        if (!airport) {
+            alert('Airport data not found. Please try again.');
+            return;
+        }
+        
+        if (!confirm(`Change base airport to ${airportCode}? This will cost $${(airport.monthly_cost / 1000).toFixed(0)}K monthly.`)) {
             return;
         }
         
@@ -616,7 +618,10 @@ class EnhancedAircraftManager {
                 headers: {
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ airport_code: airportCode })
+                body: JSON.stringify({ 
+                    airport_code: airportCode,
+                    monthly_cost: airport.monthly_cost
+                })
             });
             
             const data = await response.json();

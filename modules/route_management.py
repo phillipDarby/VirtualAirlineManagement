@@ -87,7 +87,6 @@ class RouteEconomics:
     def __init__(self, db_path: str):
         self.db_path = db_path
         self.init_database()
-        self.load_airport_data()
         
     def init_database(self):
         """Initialize route management database tables"""
@@ -169,52 +168,7 @@ class RouteEconomics:
         conn.commit()
         conn.close()
         
-    def load_airport_data(self):
-        """Load major airport data into the database"""
-        major_airports = [
-            # US Major Hubs
-            Airport("KJFK", "JFK", "John F Kennedy Intl", "New York", "USA", 40.6398, -73.7789, 13, 14511, "mega", 850, 45),
-            Airport("KLAX", "LAX", "Los Angeles Intl", "Los Angeles", "USA", 33.9425, -118.4081, 125, 12091, "mega", 780, 42),
-            Airport("KORD", "ORD", "Chicago O'Hare Intl", "Chicago", "USA", 41.9742, -87.9073, 672, 13000, "mega", 720, 38),
-            Airport("KATL", "ATL", "Hartsfield-Jackson Atlanta Intl", "Atlanta", "USA", 33.6407, -84.4277, 1026, 12390, "mega", 650, 35),
-            Airport("KDEN", "DEN", "Denver Intl", "Denver", "USA", 39.8561, -104.6737, 5431, 16000, "large", 580, 32),
-            Airport("KMIA", "MIA", "Miami Intl", "Miami", "USA", 25.7959, -80.2870, 8, 13016, "large", 620, 40),
-            Airport("KSEA", "SEA", "Seattle-Tacoma Intl", "Seattle", "USA", 47.4502, -122.3088, 433, 11901, "large", 560, 35),
-            Airport("KPHX", "PHX", "Phoenix Sky Harbor Intl", "Phoenix", "USA", 33.4373, -112.0078, 1135, 11489, "large", 520, 30),
-            
-            # International Major Hubs
-            Airport("EGLL", "LHR", "London Heathrow", "London", "UK", 51.4700, -0.4543, 83, 12799, "mega", 950, 55),
-            Airport("LFPG", "CDG", "Charles de Gaulle", "Paris", "France", 49.0097, 2.5479, 392, 13123, "mega", 820, 48),
-            Airport("EDDF", "FRA", "Frankfurt am Main", "Frankfurt", "Germany", 50.0379, 8.5622, 364, 13123, "mega", 780, 45),
-            Airport("RJTT", "NRT", "Narita Intl", "Tokyo", "Japan", 35.7653, 140.3864, 141, 13123, "mega", 1200, 60),
-            Airport("WSSS", "SIN", "Singapore Changi", "Singapore", "Singapore", 1.3644, 103.9915, 22, 13123, "mega", 650, 38),
-            Airport("OMDB", "DXB", "Dubai Intl", "Dubai", "UAE", 25.2532, 55.3657, 62, 13124, "mega", 580, 42),
-            
-            # Regional Airports
-            Airport("KBOS", "BOS", "Boston Logan Intl", "Boston", "USA", 42.3656, -71.0096, 20, 10083, "large", 480, 28),
-            Airport("KDCA", "DCA", "Ronald Reagan Washington National", "Washington", "USA", 38.8512, -77.0402, 15, 6869, "medium", 520, 32),
-            Airport("KLAS", "LAS", "McCarran Intl", "Las Vegas", "USA", 36.0840, -115.1537, 2181, 14511, "large", 450, 25),
-            Airport("KMCO", "MCO", "Orlando Intl", "Orlando", "USA", 28.4312, -81.3081, 96, 12004, "large", 380, 22),
-            Airport("KSFO", "SFO", "San Francisco Intl", "San Francisco", "USA", 37.6213, -122.3790, 13, 11870, "large", 680, 38),
-        ]
-        
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
-        
-        # Clear existing airports
-        cursor.execute("DELETE FROM airports")
-        
-        for airport in major_airports:
-            cursor.execute('''
-                INSERT INTO airports VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (
-                airport.icao, airport.iata, airport.name, airport.city, airport.country,
-                airport.latitude, airport.longitude, airport.elevation, airport.runway_length,
-                airport.hub_size, airport.landing_fee_base, airport.gate_cost_per_hour
-            ))
-        
-        conn.commit()
-        conn.close()
+    # load_airport_data() function removed - airports loaded by populate_routes_and_airports.py
     
     def calculate_distance(self, origin_icao: str, dest_icao: str) -> int:
         """Calculate great circle distance between two airports in nautical miles"""
