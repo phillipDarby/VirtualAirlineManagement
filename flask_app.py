@@ -2390,6 +2390,43 @@ def api_fix_aircraft_values():
             'message': str(e)
         }), 500
 
+@app.route('/api/aircraft_spec/<aircraft_id>')
+def api_aircraft_spec(aircraft_id):
+    """Get aircraft specifications for dynamic pricing and capacity"""
+    try:
+        aircraft = enhanced_aircraft_manager.get_aircraft_by_id(aircraft_id)
+        if not aircraft:
+            return jsonify({'success': False, 'message': 'Aircraft not found'})
+        
+        return jsonify({
+            'success': True,
+            'aircraft': {
+                'id': aircraft.id,
+                'model': aircraft.model,
+                'passenger_capacity': aircraft.passenger_capacity,
+                'max_range': aircraft.max_range,
+                'current_airport': aircraft.current_airport
+            }
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/flight_distance/<origin>/<destination>')
+def api_flight_distance(origin, destination):
+    """Calculate flight distance and price cap"""
+    try:
+        distance_nm = enhanced_aircraft_manager._calculate_distance(origin, destination)
+        price_cap = enhanced_aircraft_manager.get_flexible_ticket_price_cap(distance_nm)
+        
+        return jsonify({
+            'success': True,
+            'distance_nm': distance_nm,
+            'price_cap': price_cap,
+            'flight_type': 'short' if distance_nm < 1000 else 'long'
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
 if __name__ == '__main__':
     # Start background thread for aircraft updates
     update_thread = threading.Thread(target=broadcast_aircraft_updates, daemon=True)

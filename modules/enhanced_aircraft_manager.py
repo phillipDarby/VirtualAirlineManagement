@@ -455,6 +455,12 @@ class EnhancedAircraftManager:
             print(f"DEBUG: Out of range")
             return None  # Out of range
         
+        # Validate and cap ticket price based on distance
+        price_cap = self.get_flexible_ticket_price_cap(distance_nm)
+        if ticket_price > price_cap:
+            print(f"⚠️ Ticket price ${ticket_price} exceeds cap ${price_cap} for {distance_nm}nm flight, capping price")
+            ticket_price = price_cap
+        
         duration_hours = distance_nm / aircraft.cruise_speed
         fuel_required = duration_hours * aircraft.fuel_burn_per_hour
         print(f"DEBUG: Fuel required: {fuel_required}, Available: {aircraft.fuel_gallons}")
@@ -775,6 +781,15 @@ class EnhancedAircraftManager:
             return 800  # Fallback
         finally:
             conn.close()
+    
+    def get_flexible_ticket_price_cap(self, distance_nm: int) -> int:
+        """Calculate flexible ticket price cap based on flight distance"""
+        # Short flights (<1000nm): $10,000 cap
+        # Long flights (>=1000nm): $100,000 cap
+        if distance_nm < 1000:
+            return 10000
+        else:
+            return 100000
     
     def get_base_airport_costs(self) -> List[Dict]:
         """Get available base airports and their costs"""

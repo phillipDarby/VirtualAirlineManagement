@@ -23,12 +23,16 @@ function initTutorialFlightSimulator(viewer) {
         console.warn('⚠️ Scene configuration warning:', error);
     }
 
-    // Load Google Photorealistic 3D Tiles
+    // Load Google Photorealistic 3D Tiles with collision detection
     async function loadGoogle3DTiles(viewer) {
         try {
             const tileset = await Cesium.Cesium3DTileset.fromIonAssetId(2275207);
+            
+            // Enable physics meshes for collision detection
+            tileset.enableCollision = true;
+            
             viewer.scene.primitives.add(tileset);
-            console.log('✅ Google Photorealistic 3D Tiles loaded successfully');
+            console.log('✅ Google Photorealistic 3D Tiles loaded with collision detection');
         } catch (error) {
             console.error('❌ Error loading Google 3D Tiles:', error);
         }
@@ -42,6 +46,7 @@ function initTutorialFlightSimulator(viewer) {
     canvas.focus();
 
     const scene = viewer.scene;
+    let planePrimitive = null;  // Store aircraft model reference
 
     const pathPosition = new Cesium.SampledPositionProperty();
     const entityPath = viewer.entities.add({
@@ -104,7 +109,7 @@ function initTutorialFlightSimulator(viewer) {
 
     async function loadAircraftModel() {
         try {
-            const planePrimitive = scene.primitives.add(
+            planePrimitive = scene.primitives.add(
                 await Cesium.Model.fromGltfAsync({
                     url: "/static/models/aircraft/Cesium_Air.glb",
                     modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(
@@ -222,6 +227,10 @@ function initTutorialFlightSimulator(viewer) {
 
             // Enhanced animation loop with smooth acceleration/deceleration
             viewer.scene.preUpdate.addEventListener(function (scene, time) {
+                // Skip if aircraft model isn't loaded yet
+                if (!planePrimitive || !planePrimitive.modelMatrix) {
+                    return;
+                }
                 // Handle continuous W/S acceleration
                 if (keysPressed.has("KeyW")) {
                     // Accelerate forward
@@ -241,7 +250,7 @@ function initTutorialFlightSimulator(viewer) {
                 speed += acceleration;
                 speed = Math.max(minSpeed, Math.min(speed, maxSpeed));
                 
-                // Update movement
+                // Update movement (restored original logic)
                 speedVector = Cesium.Cartesian3.multiplyByScalar(
                     Cesium.Cartesian3.UNIT_X,
                     speed / 10,
@@ -252,6 +261,26 @@ function initTutorialFlightSimulator(viewer) {
                     speedVector,
                     position,
                 );
+                
+                // Simple terrain collision detection (lightweight)
+                const cartographic = Cesium.Cartographic.fromCartesian(position);
+                const terrainHeight = scene.globe.getHeight(cartographic) || 0;
+                const minAltitude = terrainHeight + 50;
+                
+                // Check for crash conditions
+                if (cartographic.height < minAltitude) {
+                    console.log('💥 CRASH! Terrain collision detected!');
+                    showCrashModal('terrain');
+                    return; // Stop animation loop
+                }
+                
+                // Check for high-speed ground impact
+                if (cartographic.height < terrainHeight + 10 && speed > 50) {
+                    console.log('💥 CRASH! High-speed ground impact!');
+                    showCrashModal('impact');
+                    return; // Stop animation loop
+                }
+                
                 pathPosition.addSample(Cesium.JulianDate.now(), position);
                 Cesium.Transforms.headingPitchRollToFixedFrame(
                     position,
@@ -261,8 +290,8 @@ function initTutorialFlightSimulator(viewer) {
                     planePrimitive.modelMatrix,
                 );
 
-                if (fromBehind && fromBehind.checked) {
-                    // Zoom to model
+                if (fromBehind && fromBehind.checked && planePrimitive.boundingSphere) {
+                    // Zoom to model (only if bounding sphere is available)
                     const center = planePrimitive.boundingSphere.center;
                     hpRange.heading = hpRoll.heading;
                     hpRange.pitch = hpRoll.pitch;
@@ -293,6 +322,89 @@ function initTutorialFlightSimulator(viewer) {
             console.log(`Error loading model: ${error}`);
         }
     }
+
+    // Crash detection and modal functions
+    function showCrashModal(crashType) {
+        // Pause the simulation
+        viewer.clock.shouldAnimate = false;
+        
+        // Show crash modal
+        const crashModal = document.getElementById('crash-modal');
+        if (crashModal) {
+            crashModal.style.display = 'flex';
+            
+            // Update crash message based on type
+            const crashMessage = crashModal.querySelector('p');
+            if (crashType === 'terrain') {
+                crashMessage.textContent = 'Your aircraft flew too low and crashed into the terrain!';
+            } else if (crashType === 'impact') {
+                crashMessage.textContent = 'Your aircraft hit the ground at high speed!';
+            } else {
+                crashMessage.textContent = 'Your aircraft has crashed!';
+            }
+        }
+    }
+
+    // Set up crash modal event handlers
+    function setupCrashHandlers() {
+        const restartBtn = document.getElementById('restart-flight');
+        const exitBtn = document.getElementById('exit-after-crash');
+        
+        if (restartBtn) {
+            restartBtn.addEventListener('click', function() {
+                restartFlight();
+            });
+        }
+        
+        if (exitBtn) {
+            exitBtn.addEventListener('click', function() {
+                exitFlightSimulator();
+            });
+        }
+    }
+
+    function restartFlight() {
+        // Hide crash modal
+        const crashModal = document.getElementById('crash-modal');
+        if (crashModal) {
+            crashModal.style.display = 'none';
+        }
+        
+        // Reset aircraft position to initial Manhattan position
+        const initialPosition = Cesium.Cartesian3.fromDegrees(-74.006, 40.7589, 1000); // Above Manhattan
+        position = initialPosition;
+        
+        // Reset flight parameters
+        speed = 1;
+        acceleration = 0;
+        hpRoll.heading = Cesium.Math.toRadians(135.0); // Southeast
+        hpRoll.pitch = Cesium.Math.toRadians(0.0);
+        hpRoll.roll = Cesium.Math.toRadians(0.0);
+        
+        // Clear path
+        pathPosition._property._values = [];
+        
+        // Resume simulation
+        viewer.clock.shouldAnimate = true;
+        
+        console.log('🔄 Flight restarted!');
+    }
+
+    function exitFlightSimulator() {
+        // Hide crash modal
+        const crashModal = document.getElementById('crash-modal');
+        if (crashModal) {
+            crashModal.style.display = 'none';
+        }
+        
+        // Exit flight simulator
+        if (window.aircraftTracker && window.aircraftTracker.exitFlightSimulator) {
+            window.aircraftTracker.exitFlightSimulator();
+        }
+    }
+
+    // Set up crash handlers when initialized
+    setupCrashHandlers();
 }
 
 // Make function globally available

@@ -58,6 +58,7 @@ class EnhancedAircraftManager {
         // Aircraft selection change
         document.getElementById('flight-aircraft-select').addEventListener('change', () => {
             this.updateOriginAirports();
+            this.updatePassengerCapacity();
             this.updateFlightAnalysis();
         });
         
@@ -766,7 +767,7 @@ class EnhancedAircraftManager {
         }
     }
     
-    populateAircraftSelect() {
+    async populateAircraftSelect() {
         const select = document.getElementById('flight-aircraft-select');
         select.innerHTML = '<option value="">Select Aircraft</option>';
         
@@ -777,6 +778,8 @@ class EnhancedAircraftManager {
             const option = document.createElement('option');
             option.value = aircraft.id;
             option.textContent = `${aircraft.registration} (${aircraft.model}) - ${aircraft.current_airport}`;
+            // Store passenger capacity as data attribute for dynamic updates
+            option.dataset.passengerCapacity = aircraft.passenger_capacity;
             select.appendChild(option);
         });
     }
@@ -799,6 +802,33 @@ class EnhancedAircraftManager {
         }
     }
     
+    updatePassengerCapacity() {
+        const aircraftSelect = document.getElementById('flight-aircraft-select');
+        const passengersInput = document.getElementById('flight-passengers');
+        
+        if (aircraftSelect.value) {
+            const selectedAircraft = this.aircraftList.find(a => a.id === aircraftSelect.value);
+            if (selectedAircraft) {
+                // Update passenger input max to match aircraft capacity
+                passengersInput.max = selectedAircraft.passenger_capacity;
+                
+                // Set default to 80% capacity
+                const defaultPassengers = Math.floor(selectedAircraft.passenger_capacity * 0.8);
+                passengersInput.value = defaultPassengers;
+                
+                // Update the placeholder to show capacity
+                passengersInput.placeholder = `Max: ${selectedAircraft.passenger_capacity}`;
+                
+                console.log(`Updated passenger capacity for ${selectedAircraft.model}: max ${selectedAircraft.passenger_capacity}`);
+            }
+        } else {
+            // Reset to default when no aircraft selected
+            passengersInput.max = 220;
+            passengersInput.value = 150;
+            passengersInput.placeholder = '';
+        }
+    }
+    
     populateDestinationSelect() {
         const select = document.getElementById('flight-destination-select');
         select.innerHTML = '<option value="">Select Destination</option>';
@@ -812,7 +842,7 @@ class EnhancedAircraftManager {
         });
     }
     
-    updateFlightAnalysis() {
+    async updateFlightAnalysis() {
         const aircraftId = document.getElementById('flight-aircraft-select').value;
         const origin = document.getElementById('flight-origin-select').value;
         const destination = document.getElementById('flight-destination-select').value;
@@ -829,35 +859,79 @@ class EnhancedAircraftManager {
         const aircraft = this.aircraftList.find(a => a.id === aircraftId);
         if (!aircraft) return;
         
-        // Calculate flight parameters (simplified)
-        const distance = 800; // Default distance in nm
-        const duration = distance / (aircraft.cruise_speed || 454); // hours
-        const fuelRequired = duration * (aircraft.fuel_burn_per_hour || 750);
-        const revenue = passengers * ticketPrice;
-        const fuelCost = fuelRequired * 6; // $6 per gallon
-        const otherCosts = 1500; // Crew, airport fees, etc.
-        const profit = revenue - fuelCost - otherCosts;
-        
-        // Update analysis display
-        document.getElementById('flight-distance').textContent = `${distance} nm`;
-        document.getElementById('flight-duration').textContent = `${Math.floor(duration)}h ${Math.round((duration % 1) * 60)}m`;
-        document.getElementById('fuel-required').textContent = `${Math.round(fuelRequired)} gal`;
-        document.getElementById('flight-revenue').textContent = `$${revenue.toLocaleString()}`;
-        document.getElementById('flight-profit').textContent = `$${Math.round(profit).toLocaleString()}`;
-        
-        // Check feasibility
-        const feasibilityDiv = document.getElementById('flight-feasibility');
-        if (fuelRequired > aircraft.fuel_gallons) {
-            feasibilityDiv.innerHTML = '<span style="color: red;"><i class="fas fa-exclamation-triangle"></i> Insufficient fuel - refuel aircraft first</span>';
-        } else if (passengers > aircraft.passenger_capacity) {
-            feasibilityDiv.innerHTML = '<span style="color: red;"><i class="fas fa-exclamation-triangle"></i> Too many passengers for aircraft capacity</span>';
-        } else if (profit < 0) {
-            feasibilityDiv.innerHTML = '<span style="color: orange;"><i class="fas fa-exclamation-triangle"></i> Flight will lose money</span>';
-        } else {
-            feasibilityDiv.innerHTML = '<span style="color: green;"><i class="fas fa-check"></i> Flight is feasible and profitable</span>';
+        try {
+            // Get real-time distance and price cap from API
+            const distanceResponse = await fetch(`/api/flight_distance/${origin}/${destination}`);
+            const distanceData = await distanceResponse.json();
+            
+            let distance = 800; // Default fallback
+            let priceCap = 1000; // Default fallback
+            
+            if (distanceData.success) {
+                distance = distanceData.distance_nm;
+                priceCap = distanceData.price_cap;
+                
+                // Update ticket price field max based on distance
+                const ticketPriceInput = document.getElementById('flight-ticket-price');
+                ticketPriceInput.max = priceCap;
+                
+                // Show price cap warning if current price exceeds cap
+                if (ticketPrice > priceCap) {
+                    ticketPriceInput.value = priceCap;
+                    alert(`Ticket price capped at $${priceCap.toLocaleString()} for ${distanceData.flight_type} flights (${distance} nm)`);
+                }
+            }
+            
+            // Calculate flight parameters
+            const duration = distance / (aircraft.cruise_speed || 454); // hours
+            const fuelRequired = duration * (aircraft.fuel_burn_per_hour || 750);
+            const actualTicketPrice = Math.min(ticketPrice, priceCap); // Apply price cap
+            const revenue = passengers * actualTicketPrice;
+            const fuelCost = fuelRequired * 6; // $6 per gallon
+            const otherCosts = 1500; // Crew, airport fees, etc.
+            const profit = revenue - fuelCost - otherCosts;
+            
+            // Update analysis display
+            document.getElementById('flight-distance').textContent = `${distance} nm`;
+            document.getElementById('flight-duration').textContent = `${Math.floor(duration)}h ${Math.round((duration % 1) * 60)}m`;
+            document.getElementById('fuel-required').textContent = `${Math.round(fuelRequired)} gal`;
+            document.getElementById('flight-revenue').textContent = `$${revenue.toLocaleString()}`;
+            document.getElementById('flight-profit').textContent = `$${Math.round(profit).toLocaleString()}`;
+            
+            // Check feasibility
+            const feasibilityDiv = document.getElementById('flight-feasibility');
+            if (fuelRequired > aircraft.fuel_gallons) {
+                feasibilityDiv.innerHTML = '<span style="color: red;"><i class="fas fa-exclamation-triangle"></i> Insufficient fuel - refuel aircraft first</span>';
+            } else if (passengers > aircraft.passenger_capacity) {
+                feasibilityDiv.innerHTML = '<span style="color: red;"><i class="fas fa-exclamation-triangle"></i> Too many passengers for aircraft capacity</span>';
+            } else if (profit < 0) {
+                feasibilityDiv.innerHTML = '<span style="color: orange;"><i class="fas fa-exclamation-triangle"></i> Flight will lose money</span>';
+            } else {
+                const priceCapWarning = ticketPrice > priceCap ? ` (Price capped at $${priceCap.toLocaleString()})` : '';
+                feasibilityDiv.innerHTML = `<span style="color: green;"><i class="fas fa-check"></i> Flight is feasible and profitable${priceCapWarning}</span>`;
+            }
+            
+            analysisDiv.style.display = 'block';
+            
+        } catch (error) {
+            console.error('Error updating flight analysis:', error);
+            // Fallback to existing calculation if API fails
+            const distance = 800;
+            const duration = distance / (aircraft.cruise_speed || 454);
+            const fuelRequired = duration * (aircraft.fuel_burn_per_hour || 750);
+            const revenue = passengers * ticketPrice;
+            const fuelCost = fuelRequired * 6;
+            const otherCosts = 1500;
+            const profit = revenue - fuelCost - otherCosts;
+            
+            document.getElementById('flight-distance').textContent = `${distance} nm`;
+            document.getElementById('flight-duration').textContent = `${Math.floor(duration)}h ${Math.round((duration % 1) * 60)}m`;
+            document.getElementById('fuel-required').textContent = `${Math.round(fuelRequired)} gal`;
+            document.getElementById('flight-revenue').textContent = `$${revenue.toLocaleString()}`;
+            document.getElementById('flight-profit').textContent = `$${Math.round(profit).toLocaleString()}`;
+            
+            analysisDiv.style.display = 'block';
         }
-        
-        analysisDiv.style.display = 'block';
     }
     
     async createManualFlight() {

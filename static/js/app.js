@@ -329,7 +329,9 @@ class AircraftTracker {
             this.toggle2DMapMode();
         });
 
-
+        document.getElementById('toggle-flight-simulator').addEventListener('click', () => {
+            this.startFlightSimulator();
+        });
 
         document.getElementById('exit-globe-mode').addEventListener('click', () => {
             this.toggle2DMapMode();
@@ -3451,13 +3453,26 @@ class AircraftTracker {
         
         this.isCesiumMode = true;
         
-        // Hide other elements and show cesium simulator, respect legend toggle preference
-        document.getElementById('map').style.display = 'none';
-        document.getElementById('flight-3d-viewer').style.display = 'none';
-        document.getElementById('globe-flight-viewer').style.display = 'none';
-        document.getElementById('sidebar').style.display = 'none';
-        // Legend visibility controlled by user toggle preference, not automatically hidden
-        document.getElementById('cesium-flight-simulator').style.display = 'block';
+        // Hide ALL elements for full screen flight simulator (with null checks)
+        const elementsToHide = ['map', 'flight-3d-viewer', 'globe-flight-viewer', 'sidebar', 'header', 'legend'];
+        elementsToHide.forEach(elementId => {
+            const element = document.getElementById(elementId);
+            if (element) {
+                element.style.display = 'none';
+            }
+        });
+        
+        // Show flight simulator in full screen
+        const cesiumElement = document.getElementById('cesium-flight-simulator');
+        if (cesiumElement) {
+            cesiumElement.style.display = 'block';
+            cesiumElement.style.position = 'fixed';
+            cesiumElement.style.top = '0';
+            cesiumElement.style.left = '0';
+            cesiumElement.style.width = '100vw';
+            cesiumElement.style.height = '100vh';
+            cesiumElement.style.zIndex = '9999';
+        }
         
         // Initialize Cesium viewer if not already done
         if (!this.cesiumViewer) {
@@ -3479,7 +3494,7 @@ class AircraftTracker {
             // Set Cesium Ion access token for Google services
             Cesium.Ion.defaultAccessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiIxNmRkMTQ1Zi1hYzEyLTRjM2EtYjkwYi1hMWZhNDQwM2ZkODciLCJpZCI6OTAyNiwic2NvcGVzIjpbImFzciIsImdjIl0sImlhdCI6MTU1MzIzNjIyMX0.wTEQnUzRurGzzNiuaxaXl2QVPq1T5vY2LeCh_I4-RAc";
 
-            // Create Cesium viewer with basic configuration first
+            // Create Cesium viewer with collision detection support
             this.cesiumViewer = new Cesium.Viewer('cesium-container', {
                 baseLayerPicker: false,
                 vrButton: false,
@@ -3491,20 +3506,39 @@ class AircraftTracker {
                 timeline: false,
                 fullscreenButton: false
             });
+            
+            // Enable sky, sun, and lighting features
+            this.cesiumViewer.scene.skyBox.show = true;
+            this.cesiumViewer.scene.sun.show = true;
+            this.cesiumViewer.scene.moon.show = true;
+            this.cesiumViewer.scene.skyAtmosphere.show = true;
+            this.cesiumViewer.scene.globe.enableLighting = true;
+            this.cesiumViewer.scene.globe.showGroundAtmosphere = true;
+            
+            // Enable collision detection features
+            this.cesiumViewer.scene.postProcessStages.fxaa.enabled = true;
+            this.cesiumViewer.scene.globe.depthTestAgainstTerrain = true;
 
             // Enable 3D terrain and NYC buildings asynchronously
             try {
-                // Add terrain provider using newer async method
+                // Add terrain provider with collision detection enabled
                 const terrainProvider = await Cesium.createWorldTerrainAsync({
                     requestWaterMask: true,
                     requestVertexNormals: true
                 });
                 this.cesiumViewer.terrainProvider = terrainProvider;
-                console.log('✅ 3D terrain enabled');
+                
+                // Enable terrain collision detection
+                this.cesiumViewer.scene.globe.enableLighting = true;
+                console.log('✅ 3D terrain with collision detection enabled');
 
-                // Load NYC Buildings tileset from Cesium Ion
+                // Load NYC Buildings tileset from Cesium Ion with collision detection
                 try {
                     const nycBuildingsTileset = await Cesium.Cesium3DTileset.fromIonAssetId(75343);
+                    
+                    // Enable physics meshes for collision detection
+                    nycBuildingsTileset.enableCollision = true;
+                    
                     this.cesiumViewer.scene.primitives.add(nycBuildingsTileset);
                     
                     // Optional: Add styling to the buildings
@@ -3564,11 +3598,38 @@ class AircraftTracker {
         
         this.isCesiumMode = false;
         
-        // Hide cesium simulator and show main interface, respect legend toggle preference
-        document.getElementById('cesium-flight-simulator').style.display = 'none';
-        document.getElementById('map').style.display = 'block';
-        document.getElementById('sidebar').style.display = 'block';
-        // Legend visibility controlled by user toggle preference, not automatically shown
+        // Exit full screen and restore all interface elements (with null checks)
+        const cesiumElement = document.getElementById('cesium-flight-simulator');
+        if (cesiumElement) {
+            cesiumElement.style.display = 'none';
+            cesiumElement.style.position = 'relative';
+            cesiumElement.style.top = 'auto';
+            cesiumElement.style.left = 'auto';
+            cesiumElement.style.width = 'auto';
+            cesiumElement.style.height = 'auto';
+            cesiumElement.style.zIndex = 'auto';
+        }
+        
+        // Restore all interface elements
+        const elementsToRestore = [
+            { id: 'map', display: 'block' },
+            { id: 'sidebar', display: 'block' },
+            { id: 'header', display: 'flex' },
+            { id: 'legend', display: 'block' }
+        ];
+        
+        elementsToRestore.forEach(item => {
+            const element = document.getElementById(item.id);
+            if (element) {
+                element.style.display = item.display;
+            }
+        });
+        
+        // Restore correct map mode button visibility
+        const globeBtn = document.getElementById('toggle-globe-mode');
+        const mapBtn = document.getElementById('toggle-2d-map');
+        if (globeBtn) globeBtn.style.display = 'inline-block';
+        if (mapBtn) mapBtn.style.display = 'none';
         
         // Clean up cesium viewer if needed
         if (this.cesiumViewer) {

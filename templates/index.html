@@ -95,6 +95,12 @@
             
             
             <div class="control-group">
+                <button id="toggle-flight-simulator" class="btn btn-warning" title="Flight Simulator (Full Screen)">
+                    <i class="fas fa-fighter-jet"></i>
+                </button>
+            </div>
+            
+            <div class="control-group">
                 <button id="reset-game" class="btn btn-warning" title="Reset Game (Start Fresh)" onclick="return confirm('⚠️ WARNING: This will COMPLETELY RESET your game!\n\n• All aircraft will be removed\n• All financial progress will be lost\n• Database will be reinitialized\n• Game will restart like first time\n\nAre you absolutely sure you want to continue?')">
                     <i class="fas fa-redo"></i>
                 </button>
@@ -209,6 +215,25 @@
                     <button id="exit-cesium-mode" class="btn btn-danger">
                         <i class="fas fa-times"></i> Exit Flight Simulator
                     </button>
+                </div>
+                
+                <!-- Crash Modal -->
+                <div id="crash-modal" class="crash-modal" style="display: none;">
+                    <div class="crash-modal-content">
+                        <div class="crash-icon">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </div>
+                        <h2>AIRCRAFT CRASHED!</h2>
+                        <p>Your aircraft has collided with terrain or buildings.</p>
+                        <div class="crash-buttons">
+                            <button id="restart-flight" class="btn btn-warning">
+                                <i class="fas fa-redo"></i> Restart Flight
+                            </button>
+                            <button id="exit-after-crash" class="btn btn-danger">
+                                <i class="fas fa-times"></i> Exit Simulator
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
             
@@ -370,14 +395,14 @@
                                         </div>
                                         <div class="form-group">
                                             <label for="flight-passengers">Passengers:</label>
-                                            <input type="number" id="flight-passengers" min="0" max="220" value="150" required>
+                                            <input type="number" id="flight-passengers" min="0" max="500" value="150" required placeholder="Select aircraft first">
                                         </div>
                                     </div>
                                     
                                     <div class="form-row">
                                         <div class="form-group">
                                             <label for="flight-ticket-price">Ticket Price ($):</label>
-                                            <input type="number" id="flight-ticket-price" min="50" max="1000" value="200" step="10" required>
+                                            <input type="number" id="flight-ticket-price" min="50" max="100000" value="200" step="10" required placeholder="Dynamic pricing based on distance">
                                         </div>
                                     </div>
                                     
