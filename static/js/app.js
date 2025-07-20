@@ -309,9 +309,15 @@ class AircraftTracker {
         });
 
         // Marketplace
-        document.getElementById('load-marketplace').addEventListener('click', () => {
-            this.loadMarketplace();
-        });
+        const loadMarketplaceBtn = document.getElementById('load-marketplace');
+        if (loadMarketplaceBtn) {
+            loadMarketplaceBtn.addEventListener('click', () => {
+                console.log('🛒 Load Marketplace button clicked');
+                this.loadMarketplace();
+            });
+        } else {
+            console.error('❌ Load Marketplace button not found in DOM');
+        }
 
         // AI Competition - removed completely
 
@@ -924,13 +930,15 @@ class AircraftTracker {
             return;
         }
 
-        container.innerHTML = aircraft.slice(0, 10).map((plane, index) => {
+        container.innerHTML = aircraft.slice(0, 20).map((plane, index) => {
             const aircraftId = plane.id || `aircraft_${index}_${Date.now()}`;
             console.log(`🛩️ Aircraft ${index}:`, plane);
+            const isA380 = plane.model === 'A380';
+            const capacityText = isA380 ? `${(plane.capacity / 1000000).toFixed(0)}M` : (plane.capacity || 220).toLocaleString();
             return `
-            <div class="aircraft-item">
-                <h5>${plane.model || 'A321'}</h5>
-                <p><strong>Capacity:</strong> ${plane.capacity || 220} passengers</p>
+            <div class="aircraft-item ${isA380 ? 'super-aircraft' : ''}">
+                <h5>${plane.model || 'A321'} ${isA380 ? '🌟' : ''}</h5>
+                <p><strong>Capacity:</strong> ${capacityText} passengers</p>
                 <p><strong>Range:</strong> ${(plane.range || 3200).toLocaleString()} nm</p>
                 <p><strong>Age:</strong> ${(plane.age || 0).toFixed(1)} years</p>
                 <p class="price"><strong>Price:</strong> $${(plane.price || 100).toFixed(1)}M</p>

@@ -80,6 +80,15 @@ class EnhancedAircraftManager {
         document.getElementById('flight-ticket-price').addEventListener('input', () => {
             this.updateFlightAnalysis();
         });
+        
+        // Route Memory & Bulk Operations
+        document.getElementById('start-all-parked-flights').addEventListener('click', () => {
+            this.startAllParkedFlights();
+        });
+        
+        document.getElementById('show-parked-aircraft').addEventListener('click', () => {
+            this.loadParkedAircraftWithRoutes();
+        });
     }
     
     async loadRoutesTab() {
@@ -1125,6 +1134,128 @@ class EnhancedAircraftManager {
     
     closeFlightControlModal() {
         document.getElementById('flight-control-modal').style.display = 'none';
+    }
+    
+    // Route Memory & Bulk Operations
+    async loadParkedAircraftWithRoutes() {
+        try {
+            const response = await fetch('/api/parked_aircraft_with_routes');
+            const data = await response.json();
+            
+            if (data.success) {
+                this.displayParkedAircraftWithRoutes(data.aircraft);
+            } else {
+                console.error('Failed to load parked aircraft with routes:', data.message);
+            }
+        } catch (error) {
+            console.error('Error loading parked aircraft with routes:', error);
+        }
+    }
+    
+    displayParkedAircraftWithRoutes(aircraft) {
+        const container = document.getElementById('route-memory-status');
+        
+        if (aircraft.length === 0) {
+            container.innerHTML = '<div class="no-data">No parked aircraft with remembered routes found</div>';
+            return;
+        }
+        
+        container.innerHTML = aircraft.map(a => `
+            <div class="route-memory-aircraft">
+                <div class="aircraft-route-info">
+                    <div class="info-item">
+                        <div class="info-label">Aircraft</div>
+                        <div class="info-value">${a.registration} - ${a.model}</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">Location</div>
+                        <div class="info-value">${a.current_airport}</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">Fuel Level</div>
+                        <div class="info-value">${Math.round(a.fuel_gallons)} gal</div>
+                    </div>
+                </div>
+                <div class="route-details">
+                    <div class="route-path">${a.last_origin_airport} → ${a.last_destination_airport}</div>
+                    <div class="last-flight">Last: ${new Date(a.last_flight_date).toLocaleDateString()}</div>
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    async startAllParkedFlights() {
+        const button = document.getElementById('start-all-parked-flights');
+        const originalText = button.innerHTML;
+        
+        try {
+            // Disable button and show loading
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Starting Flights...';
+            
+            const response = await fetch('/api/start_all_parked_flights', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                // Show progress
+                this.displayBulkOperationResults(data);
+                
+                // Refresh aircraft lists
+                await this.loadEnhancedFleet();
+                await this.loadAvailableAircraftList();
+                await this.loadActiveFlights();
+                
+                // Show success message
+                alert(`✅ Bulk operation completed!\n${data.flights_started}/${data.total_aircraft} flights started successfully`);
+                
+                // Refresh the route memory display
+                await this.loadParkedAircraftWithRoutes();
+                
+            } else {
+                alert(`❌ Failed to start flights: ${data.message}`);
+            }
+            
+        } catch (error) {
+            console.error('Error starting all parked flights:', error);
+            alert('❌ Error starting flights. Please try again.');
+        } finally {
+            // Re-enable button
+            button.disabled = false;
+            button.innerHTML = originalText;
+        }
+    }
+    
+    displayBulkOperationResults(data) {
+        const container = document.getElementById('route-memory-status');
+        
+        let progressHTML = `
+            <div class="bulk-operation-progress">
+                <div class="progress-info">
+                    <span>Flights Started: ${data.flights_started}/${data.total_aircraft}</span>
+                    <span>${Math.round((data.flights_started / data.total_aircraft) * 100)}%</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: ${(data.flights_started / data.total_aircraft) * 100}%"></div>
+                </div>
+            </div>
+        `;
+        
+        if (data.errors && data.errors.length > 0) {
+            progressHTML += `
+                <div class="bulk-operation-errors">
+                    <h6><i class="fas fa-exclamation-triangle"></i> Issues Encountered:</h6>
+                    ${data.errors.map(error => `<div class="error-item">${error}</div>`).join('')}
+                </div>
+            `;
+        }
+        
+        container.innerHTML = progressHTML;
     }
 }
 

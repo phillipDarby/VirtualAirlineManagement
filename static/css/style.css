@@ -932,6 +932,40 @@ select:focus, input:focus {
     margin-top: 5px;
 }
 
+/* Super Aircraft (A380) Styling */
+.aircraft-item.super-aircraft {
+    background: linear-gradient(135deg, #FFD700, #FFA500);
+    border: 2px solid #FFD700;
+    box-shadow: 0 0 15px rgba(255, 215, 0, 0.5);
+    animation: pulse-gold 2s ease-in-out infinite alternate;
+}
+
+.aircraft-item.super-aircraft h5 {
+    color: #000;
+    font-weight: bold;
+    text-shadow: 1px 1px 2px rgba(255, 255, 255, 0.8);
+}
+
+.aircraft-item.super-aircraft p {
+    color: #333;
+    font-weight: 500;
+}
+
+.aircraft-item.super-aircraft .price {
+    color: #8B0000;
+    font-weight: bold;
+    font-size: 1.1em;
+}
+
+@keyframes pulse-gold {
+    0% {
+        box-shadow: 0 0 15px rgba(255, 215, 0, 0.5);
+    }
+    100% {
+        box-shadow: 0 0 25px rgba(255, 215, 0, 0.8);
+    }
+}
+
 .no-data {
     text-align: center;
     color: #888;
@@ -3578,4 +3612,150 @@ select:focus, input:focus {
         grid-template-columns: 1fr;
         gap: 10px;
     }
+}
+
+/* Route Memory & Bulk Operations */
+.route-memory-section {
+    margin: 20px 0;
+    padding: 15px;
+    background: rgba(76, 175, 80, 0.1);
+    border: 1px solid rgba(76, 175, 80, 0.3);
+    border-radius: 8px;
+}
+
+.route-memory-section h5 {
+    color: #4CAF50;
+    margin-bottom: 15px;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.route-memory-controls {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 15px;
+    flex-wrap: wrap;
+}
+
+.route-memory-controls .btn {
+    padding: 8px 16px;
+    font-size: 0.9rem;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.3s ease;
+}
+
+.route-memory-status {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+    padding: 10px;
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.route-memory-aircraft {
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    padding: 10px;
+    margin-bottom: 8px;
+    border-left: 3px solid #4CAF50;
+}
+
+.route-memory-aircraft:last-child {
+    margin-bottom: 0;
+}
+
+.aircraft-route-info {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.aircraft-route-info .info-item {
+    display: flex;
+    flex-direction: column;
+}
+
+.aircraft-route-info .info-label {
+    font-size: 0.8rem;
+    color: #ccc;
+    margin-bottom: 2px;
+}
+
+.aircraft-route-info .info-value {
+    color: #fff;
+    font-weight: 500;
+}
+
+.route-details {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.route-details .route-path {
+    color: #FFC107;
+    font-weight: 500;
+}
+
+.route-details .last-flight {
+    color: #ccc;
+    font-size: 0.8rem;
+}
+
+/* Bulk operation progress */
+.bulk-operation-progress {
+    background: rgba(33, 150, 243, 0.1);
+    border: 1px solid rgba(33, 150, 243, 0.3);
+    border-radius: 6px;
+    padding: 10px;
+    margin-top: 10px;
+}
+
+.bulk-operation-progress .progress-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+}
+
+.bulk-operation-progress .progress-bar {
+    background: #333;
+    height: 8px;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.bulk-operation-progress .progress-fill {
+    background: linear-gradient(90deg, #4CAF50, #81C784);
+    height: 100%;
+    transition: width 0.3s ease;
+}
+
+.bulk-operation-errors {
+    margin-top: 10px;
+    background: rgba(244, 67, 54, 0.1);
+    border: 1px solid rgba(244, 67, 54, 0.3);
+    border-radius: 6px;
+    padding: 10px;
+}
+
+.bulk-operation-errors .error-item {
+    color: #ff6b6b;
+    font-size: 0.9rem;
+    margin-bottom: 4px;
+}
+
+.bulk-operation-errors .error-item:last-child {
+    margin-bottom: 0;
 }

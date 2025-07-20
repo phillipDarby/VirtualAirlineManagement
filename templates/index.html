@@ -34,6 +34,10 @@
                     <option value="50">50x</option>
                     <option value="100">100x</option>
                     <option value="200">200x</option>
+                    <option value="1000">1000x</option>
+                    <option value="10000">10000x</option>
+                    <option value="100000">100000x</option>
+                    <option value="1000000">1000000x</option>
                 </select>
             </div>
             
@@ -447,6 +451,22 @@
                                 </form>
                             </div>
                             
+                            <!-- Route Memory & Bulk Operations -->
+                            <div class="route-memory-section">
+                                <h5><i class="fas fa-memory"></i> Route Memory & Bulk Operations</h5>
+                                <div class="route-memory-controls">
+                                    <button id="start-all-parked-flights" class="btn btn-success">
+                                        <i class="fas fa-rocket"></i> Start All Parked Flights
+                                    </button>
+                                    <button id="show-parked-aircraft" class="btn btn-info">
+                                        <i class="fas fa-list"></i> Show Aircraft with Routes
+                                    </button>
+                                </div>
+                                <div id="route-memory-status" class="route-memory-status">
+                                    <div class="no-data">Click "Show Aircraft with Routes" to see aircraft ready for bulk start</div>
+                                </div>
+                            </div>
+                            
                             <!-- Active flights are now shown in the dedicated "Flights" tab -->
 
                             <!-- Available Aircraft -->
@@ -684,7 +704,7 @@
                                 <i class="fas fa-fast-forward"></i>
                                 <div>
                                     <strong>Time Speed (⚡)</strong>
-                                    <p>Accelerate time up to 200x for rapid simulation</p>
+                                    <p>Accelerate time up to 1000000x for ultra rapid simulation</p>
                                 </div>
                             </div>
                             <div class="control-item">
@@ -942,7 +962,7 @@
                                 <li><strong>Fleet Management:</strong> Sell unprofitable aircraft, upgrade to newer models</li>
                                 <li><strong>Load Factor:</strong> Higher frequency routes maximize passenger load opportunities</li>
                                 <li><strong>Financial Health:</strong> Target Net Worth growth and positive Cash Flow</li>
-                                <li><strong>Time Control:</strong> Use speed multiplier (0.05x-200x) to accelerate or slow operations</li>
+                                <li><strong>Time Control:</strong> Use speed multiplier (0.05x-1000000x) to accelerate or slow operations</li>
                                 <li><strong>Visualization:</strong> Toggle Routes button to see your network, track aircraft in 2D/3D</li>
                             </ul>
                         </div>

@@ -2346,6 +2346,53 @@ def api_fleet_summary():
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
 
+@app.route('/api/parked_aircraft_with_routes')
+def api_parked_aircraft_with_routes():
+    """Get all parked aircraft that have remembered routes"""
+    try:
+        aircraft = enhanced_aircraft_manager.get_parked_aircraft_with_route_memory()
+        return jsonify({'success': True, 'aircraft': aircraft})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/start_all_parked_flights', methods=['POST'])
+def api_start_all_parked_flights():
+    """Start flights for all parked aircraft with route memory"""
+    try:
+        result = enhanced_aircraft_manager.start_all_parked_flights()
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({
+            'success': False, 
+            'message': f'Error starting bulk flights: {str(e)}',
+            'flights_created': 0,
+            'flights_started': 0,
+            'errors': [str(e)]
+        }), 500
+
+@app.route('/api/toggle_route_memory', methods=['POST'])
+def api_toggle_route_memory():
+    """Enable or disable route memory for an aircraft"""
+    try:
+        data = request.get_json()
+        aircraft_id = data.get('aircraft_id')
+        enabled = data.get('enabled', True)
+        
+        if not aircraft_id:
+            return jsonify({'success': False, 'message': 'Aircraft ID required'})
+        
+        if enabled:
+            success = enhanced_aircraft_manager.enable_route_memory(aircraft_id)
+        else:
+            success = enhanced_aircraft_manager.disable_route_memory(aircraft_id)
+        
+        return jsonify({
+            'success': success,
+            'message': f'Route memory {"enabled" if enabled else "disabled"} for aircraft'
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
 @app.route('/api/fix_aircraft_values', methods=['POST'])
 def api_fix_aircraft_values():
     """Manually fix corrupted aircraft values and apply enhanced schema"""

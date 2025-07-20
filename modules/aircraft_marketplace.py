@@ -116,6 +116,12 @@ class AircraftDatabase:
             "A330-900neo": AircraftSpec(
                 "A330-900neo", "Airbus", AircraftCategory.WIDE_BODY, 287, 109.0, 7200, 561,
                 35300, 1950, 251, 7500, 296.0, 2.0, 2, 2018
+            ),
+            
+            # Super A380 for extreme capacity
+            "A380": AircraftSpec(
+                "A380", "Airbus", AircraftCategory.WIDE_BODY, 100000000, 50000.0, 15000, 600,
+                500000, 50000, 2000, 20000, 300.0, 1.5, 10, 2024
             )
         }
 

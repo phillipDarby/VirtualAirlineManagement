@@ -89,7 +89,7 @@ uv sync
 uv run python scripts/initial_setup.py
 uv run python scripts/populate_routes_and_airports.py
 
-# IMPORTANT: Apply Enhanced Aircraft Management Schema
+# IMPORTANT: Apply Enhanced Aircraft Management Schema (includes route memory)
 uv run python scripts/enhanced_aircraft_schema.py
 
 # Run the game

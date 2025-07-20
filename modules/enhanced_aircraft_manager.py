@@ -75,6 +75,14 @@ class Aircraft:
     purchased_date: str
     last_updated: str
     current_flight_id: Optional[str] = None
+    
+    # Route memory system
+    last_origin_airport: Optional[str] = None
+    last_destination_airport: Optional[str] = None
+    last_passengers: Optional[int] = None
+    last_ticket_price: Optional[float] = None
+    last_flight_date: Optional[str] = None
+    route_memory_enabled: Optional[int] = None
 
 @dataclass
 class Flight:
@@ -413,7 +421,7 @@ class EnhancedAircraftManager:
             return False, f"Insufficient fuel: need {fuel_required:.0f} gallons, have {aircraft.fuel_gallons:.0f}", None
         
         # Create the flight using existing method
-        flight_id = self._create_flight_internal(aircraft_id, origin, destination, passengers, ticket_price, distance_nm, duration_hours, fuel_required)
+        flight_id = self.create_flight(aircraft_id, origin, destination, passengers, ticket_price)
         
         if flight_id:
             return True, "Flight created successfully", flight_id
@@ -493,12 +501,16 @@ class EnhancedAircraftManager:
                   passengers * ticket_price, fuel_required * 6.0, 1000.0, 500.0,
                   0.0, now, now))
             
-            # Update aircraft to link to flight
+            # Update aircraft to link to flight and save route memory
             cursor.execute('''
                 UPDATE aircraft 
-                SET current_flight_id = ?, last_updated = ?
+                SET current_flight_id = ?, last_updated = ?,
+                    last_origin_airport = ?, last_destination_airport = ?,
+                    last_passengers = ?, last_ticket_price = ?, last_flight_date = ?
                 WHERE id = ?
-            ''', (flight_id, now, aircraft_id))
+            ''', (flight_id, now, origin, destination, passengers, ticket_price, now, aircraft_id))
+            
+            print(f"💾 Saved route memory: {origin} → {destination} ({passengers} pax, ${ticket_price}) for aircraft {aircraft_id}")
             
             conn.commit()
             print(f"✅ Flight {flight_number} created with status 'scheduled'")
@@ -735,6 +747,176 @@ class EnhancedAircraftManager:
         finally:
             conn.close()
     
+    # Route Memory & Bulk Operations
+    def get_parked_aircraft_with_route_memory(self) -> list:
+        """Get all parked aircraft that have remembered routes"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute('''
+                SELECT id, registration, model, current_airport, 
+                       last_origin_airport, last_destination_airport,
+                       last_passengers, last_ticket_price, last_flight_date,
+                       fuel_gallons, condition_percent
+                FROM aircraft 
+                WHERE state = 'parked' 
+                AND route_memory_enabled = 1
+                AND last_origin_airport IS NOT NULL 
+                AND last_destination_airport IS NOT NULL
+                ORDER BY registration
+            ''')
+            
+            rows = cursor.fetchall()
+            result = []
+            
+            for row in rows:
+                aircraft_data = dict(row)
+                # Smart route logic: if at destination, return to origin; if at origin, go to destination
+                current_airport = aircraft_data['current_airport']
+                last_origin = aircraft_data['last_origin_airport']
+                last_destination = aircraft_data['last_destination_airport']
+                
+                # Determine next destination based on current location
+                if current_airport == last_destination:
+                    # At destination, return to origin
+                    aircraft_data['next_destination'] = last_origin
+                elif current_airport == last_origin:
+                    # At origin, go to destination  
+                    aircraft_data['next_destination'] = last_destination
+                else:
+                    # At different airport, go to last destination
+                    aircraft_data['next_destination'] = last_destination
+                
+                # Only include if there's a valid next destination different from current location
+                if aircraft_data['next_destination'] and aircraft_data['next_destination'] != current_airport:
+                    result.append(aircraft_data)
+                    
+            return result
+            
+        finally:
+            conn.close()
+    
+    def start_all_parked_flights(self) -> dict:
+        """Start flights for all parked aircraft with route memory"""
+        aircraft_list = self.get_parked_aircraft_with_route_memory()
+        
+        if not aircraft_list:
+            return {
+                'success': True,
+                'message': 'No parked aircraft with route memory found',
+                'flights_created': 0,
+                'flights_started': 0,
+                'errors': []
+            }
+        
+        flights_created = 0
+        flights_started = 0
+        errors = []
+        
+        print(f"🚀 Starting bulk flight operations for {len(aircraft_list)} aircraft...")
+        
+        for aircraft in aircraft_list:
+            try:
+                # Check fuel and basic validation
+                aircraft_obj = self.get_aircraft_by_id(aircraft['id'])
+                if not aircraft_obj:
+                    errors.append(f"Aircraft {aircraft['registration']}: Not found")
+                    continue
+                
+                # Calculate fuel requirements from current location to next destination
+                distance_nm = self._calculate_distance(
+                    aircraft['current_airport'], 
+                    aircraft['next_destination']
+                )
+                
+                duration_hours = distance_nm / aircraft_obj.cruise_speed
+                fuel_required = duration_hours * aircraft_obj.fuel_burn_per_hour
+                
+                if fuel_required > aircraft['fuel_gallons']:
+                    errors.append(f"Aircraft {aircraft['registration']}: Insufficient fuel ({aircraft['fuel_gallons']:.0f} gallons available, {fuel_required:.0f} required)")
+                    continue
+                
+                # Create flight from current location to next destination
+                flight_id = self.create_flight(
+                    aircraft['id'],
+                    aircraft['current_airport'],
+                    aircraft['next_destination'],
+                    aircraft['last_passengers'],
+                    aircraft['last_ticket_price']
+                )
+                
+                if flight_id:
+                    flights_created += 1
+                    print(f"✅ Created flight {flight_id} for {aircraft['registration']}")
+                    
+                    # Start the flight
+                    if self.start_flight(flight_id):
+                        flights_started += 1
+                        print(f"🛫 Started flight for {aircraft['registration']}: {aircraft['last_origin_airport']} → {aircraft['last_destination_airport']}")
+                    else:
+                        errors.append(f"Aircraft {aircraft['registration']}: Flight created but failed to start")
+                else:
+                    errors.append(f"Aircraft {aircraft['registration']}: Failed to create flight")
+                    
+            except Exception as e:
+                error_msg = f"Aircraft {aircraft['registration']}: {str(e)}"
+                errors.append(error_msg)
+                print(f"❌ {error_msg}")
+        
+        return {
+            'success': True,
+            'message': f'Bulk operation completed: {flights_started}/{len(aircraft_list)} flights started',
+            'flights_created': flights_created,
+            'flights_started': flights_started,
+            'total_aircraft': len(aircraft_list),
+            'errors': errors
+        }
+    
+    def disable_route_memory(self, aircraft_id: str) -> bool:
+        """Disable route memory for an aircraft"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute('''
+                UPDATE aircraft 
+                SET route_memory_enabled = 0, last_updated = ?
+                WHERE id = ?
+            ''', (datetime.now().isoformat(), aircraft_id))
+            
+            conn.commit()
+            return cursor.rowcount > 0
+            
+        except Exception as e:
+            print(f"Error disabling route memory: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+    
+    def enable_route_memory(self, aircraft_id: str) -> bool:
+        """Enable route memory for an aircraft"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute('''
+                UPDATE aircraft 
+                SET route_memory_enabled = 1, last_updated = ?
+                WHERE id = ?
+            ''', (datetime.now().isoformat(), aircraft_id))
+            
+            conn.commit()
+            return cursor.rowcount > 0
+            
+        except Exception as e:
+            print(f"Error enabling route memory: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+
     # Utility functions
     def _calculate_distance(self, origin: str, destination: str) -> int:
         """Calculate great circle distance between airports in nautical miles"""

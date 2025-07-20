@@ -53,8 +53,10 @@ def create_enhanced_aircraft_schema(db_path: str):
         ''')
         
         # 2. Enhanced aircraft table with detailed state tracking
+        # Drop and recreate to ensure latest schema (including route memory)
+        cursor.execute('DROP TABLE IF EXISTS aircraft')
         cursor.execute('''
-            CREATE TABLE IF NOT EXISTS aircraft (
+            CREATE TABLE aircraft (
                 id TEXT PRIMARY KEY,
                 registration TEXT UNIQUE NOT NULL,
                 model TEXT NOT NULL,
@@ -100,6 +102,14 @@ def create_enhanced_aircraft_schema(db_path: str):
                 
                 -- Flight tracking
                 current_flight_id TEXT,
+                
+                -- Route memory system
+                last_origin_airport TEXT,
+                last_destination_airport TEXT,
+                last_passengers INTEGER DEFAULT 0,
+                last_ticket_price REAL DEFAULT 200.0,
+                last_flight_date TEXT,
+                route_memory_enabled INTEGER DEFAULT 1,
                 
                 FOREIGN KEY (current_flight_id) REFERENCES flights (id)
             )
@@ -347,7 +357,7 @@ def create_enhanced_aircraft_schema(db_path: str):
             all_airports = ['KJFK', 'KLAX', 'EGLL', 'LFPG', 'RJTT']
         
         # Common aircraft models in the game
-        aircraft_models = ['A320', 'A321', 'A330', 'A350', 'B737', 'B737 MAX 8', 'B777', 'B787', 'Embraer E175', 'ATR 72-600']
+        aircraft_models = ['A320', 'A321', 'A330', 'A350', 'B737', 'B737 MAX 8', 'B777', 'B787', 'Embraer E175', 'ATR 72-600', 'A380']
         
         # Generate airport values for all combinations
         import random
@@ -547,7 +557,7 @@ def regenerate_airport_values(db_path: str):
         print(f"📍 Found {len(all_airports)} airports in database")
         
         # Common aircraft models in the game
-        aircraft_models = ['A320', 'A321', 'A330', 'A350', 'B737', 'B737 MAX 8', 'B777', 'B787', 'Embraer E175', 'ATR 72-600']
+        aircraft_models = ['A320', 'A321', 'A330', 'A350', 'B737', 'B737 MAX 8', 'B777', 'B787', 'Embraer E175', 'ATR 72-600', 'A380']
         
         # Clear existing airport values
         cursor.execute('DELETE FROM airport_aircraft_values')
