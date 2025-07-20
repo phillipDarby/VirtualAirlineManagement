@@ -1096,6 +1096,7 @@ class AircraftTracker {
                     }).addTo(this.map);
 
                     marker.on('click', () => {
+                        console.log('🖱️ Aircraft clicked - flight data:', flight);
                         this.showInfoPanel('aircraft', flight);
                     });
 
@@ -1667,38 +1668,19 @@ class AircraftTracker {
         // Handle aircraft edge wrapping for trans-Pacific flights
         const { lat, lon } = flight;
         
-        // Get current map bounds to determine what's visible
-        const mapBounds = this.map.getBounds();
-        const mapWest = mapBounds.getWest();
-        const mapEast = mapBounds.getEast();
-        
         let wrappedLon = lon;
         
-        // Seamless edge wrapping algorithm
-        // The goal is to maintain visual continuity across the map edges
+        // Simple edge wrapping algorithm - only wrap at actual map edges
+        // Don't use map viewport bounds to prevent position jumping on drag
         
-        if (lon > 170) {
-            // Aircraft approaching or past the eastern edge (International Date Line)
-            // Calculate the wrapped position to maintain seamless continuity
-            const distanceFromDateLine = lon - 180;
-            wrappedLon = -180 + distanceFromDateLine;
-            console.log(`🌏 SEAMLESS WRAP: ${lon}° → ${wrappedLon}° (crossing date line east→west)`);
-        } else if (lon < -170) {
-            // Aircraft approaching or past the western edge
-            const distanceFromDateLine = -180 - lon;
-            wrappedLon = 180 - distanceFromDateLine;
-            console.log(`🌏 SEAMLESS WRAP: ${lon}° → ${wrappedLon}° (crossing date line west→east)`);
-        }
-        
-        // Additional check for map viewport boundaries
-        if (lon > mapEast + 10) {
-            // Aircraft is way beyond the eastern visible area
-            wrappedLon = mapWest + ((lon - mapEast) % 360);
-            console.log(`🗺️ VIEWPORT WRAP: ${lon}° → ${wrappedLon}° (east boundary)`);
-        } else if (lon < mapWest - 10) {
-            // Aircraft is way beyond the western visible area
-            wrappedLon = mapEast - ((mapWest - lon) % 360);
-            console.log(`🗺️ VIEWPORT WRAP: ${lon}° → ${wrappedLon}° (west boundary)`);
+        if (lon > 180) {
+            // Aircraft past the eastern edge (International Date Line)
+            wrappedLon = lon - 360;
+            console.log(`🌏 EDGE WRAP: ${lon}° → ${wrappedLon}° (crossing date line east→west)`);
+        } else if (lon < -180) {
+            // Aircraft past the western edge
+            wrappedLon = lon + 360;
+            console.log(`🌏 EDGE WRAP: ${lon}° → ${wrappedLon}° (crossing date line west→east)`);
         }
         
         // Debug logging for edge cases
@@ -1711,8 +1693,20 @@ class AircraftTracker {
 
     calculateCurvedPathHeading(lat1, lon1, lat2, lon2, progress) {
         // Calculate heading along curved path (tangent to the curve)
+        // Handle trans-Pacific longitude wrapping for great circle routes
+        let adjustedLon2 = lon2;
+        
+        // Fix trans-Pacific routes (KLAX to ZUUU, etc.)
+        if (Math.abs(lon2 - lon1) > 180) {
+            if (lon2 > lon1) {
+                adjustedLon2 = lon2 - 360; // Going westward across Pacific
+            } else {
+                adjustedLon2 = lon2 + 360; // Going eastward across Pacific
+            }
+        }
+        
         const deltaLat = lat2 - lat1;
-        const deltaLon = lon2 - lon1;
+        const deltaLon = adjustedLon2 - lon1;
         const distance = Math.sqrt(deltaLat * deltaLat + deltaLon * deltaLon);
         
         // For very short routes, use direct heading
@@ -1724,7 +1718,7 @@ class AircraftTracker {
         
         // Calculate curve parameters (same as route visualization)
         const midLat = (lat1 + lat2) / 2;
-        const midLon = (lon1 + lon2) / 2;
+        const midLon = (lon1 + adjustedLon2) / 2;
         const curveOffset = Math.min(distance * 0.15, 15);
         const perpLat = -deltaLon * (curveOffset / distance);
         const perpLon = deltaLat * (curveOffset / distance);
@@ -1736,7 +1730,7 @@ class AircraftTracker {
         
         // Derivative of Bezier curve for tangent direction
         const tangentLat = 2 * (1 - t) * (controlLat - lat1) + 2 * t * (lat2 - controlLat);
-        const tangentLon = 2 * (1 - t) * (controlLon - lon1) + 2 * t * (lon2 - controlLon);
+        const tangentLon = 2 * (1 - t) * (controlLon - lon1) + 2 * t * (adjustedLon2 - controlLon);
         
         // Convert tangent to heading
         let heading = Math.atan2(tangentLon, tangentLat) * 180 / Math.PI;
@@ -2914,9 +2908,21 @@ class AircraftTracker {
         const [lat1, lon1] = start;
         const [lat2, lon2] = end;
         
-        // Calculate distance and direction
+        // Handle trans-Pacific longitude wrapping for great circle routes (same as aircraft path)
+        let adjustedLon2 = lon2;
+        
+        // Fix trans-Pacific routes (KLAX to ZUUU, etc.)
+        if (Math.abs(lon2 - lon1) > 180) {
+            if (lon2 > lon1) {
+                adjustedLon2 = lon2 - 360; // Going westward across Pacific
+            } else {
+                adjustedLon2 = lon2 + 360; // Going eastward across Pacific
+            }
+        }
+        
+        // Calculate distance and direction using adjusted longitude
         const deltaLat = lat2 - lat1;
-        const deltaLon = lon2 - lon1;
+        const deltaLon = adjustedLon2 - lon1;
         const distance = Math.sqrt(deltaLat * deltaLat + deltaLon * deltaLon);
         
         // For very short routes, use straight line
@@ -2924,9 +2930,9 @@ class AircraftTracker {
             return L.polyline([start, end], options);
         }
         
-        // Calculate curve parameters for 2D map
+        // Calculate curve parameters for 2D map using adjusted longitude
         const midLat = (lat1 + lat2) / 2;
-        const midLon = (lon1 + lon2) / 2;
+        const midLon = (lon1 + adjustedLon2) / 2;
         
         // Curve offset based on distance - smaller for 2D map
         const curveOffset = Math.min(distance * 0.15, 15); // Max 15 degree offset
@@ -2946,11 +2952,16 @@ class AircraftTracker {
         for (let i = 0; i <= numPoints; i++) {
             const t = i / numPoints;
             
-            // Quadratic Bezier curve formula
+            // Quadratic Bezier curve formula using adjusted longitude
             const lat = (1 - t) * (1 - t) * lat1 + 2 * (1 - t) * t * controlLat + t * t * lat2;
-            const lon = (1 - t) * (1 - t) * lon1 + 2 * (1 - t) * t * controlLon + t * t * lon2;
+            const lon = (1 - t) * (1 - t) * lon1 + 2 * (1 - t) * t * controlLon + t * t * adjustedLon2;
             
-            points.push([lat, lon]);
+            // Wrap longitude back to [-180, 180] range for display
+            let displayLon = lon;
+            if (displayLon > 180) displayLon -= 360;
+            if (displayLon < -180) displayLon += 360;
+            
+            points.push([lat, displayLon]);
         }
         
         return L.polyline(points, {
@@ -3122,6 +3133,8 @@ class AircraftTracker {
         
         // Generate details HTML based on aircraft type
         let detailsHTML = `<h4><i class="fas fa-plane"></i> Aircraft Information</h4>`;
+        
+        console.log('📊 Info panel aircraft data:', aircraft);
         
         if (aircraft.status) {
             // In-flight aircraft

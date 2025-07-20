@@ -501,14 +501,7 @@ class EnhancedAircraftManager:
             ''', (flight_id, now, aircraft_id))
             
             conn.commit()
-            
-            # Automatically start the flight immediately after creation
-            print(f"🚀 Auto-starting flight {flight_number}")
-            if self.start_flight(flight_id):
-                print(f"✅ Flight {flight_number} is now active and flying")
-            else:
-                print(f"⚠️ Flight {flight_number} created but failed to auto-start")
-            
+            print(f"✅ Flight {flight_number} created with status 'scheduled'")
             return flight_id
             
         except Exception as e:
@@ -528,7 +521,15 @@ class EnhancedAircraftManager:
             cursor.execute("SELECT * FROM flights WHERE id = ?", (flight_id,))
             flight_row = cursor.fetchone()
             
-            if not flight_row or flight_row['status'] != "scheduled":
+            print(f"🛫 Starting flight {flight_id}")
+            if not flight_row:
+                print(f"❌ Flight {flight_id} not found in database")
+                return False
+            
+            print(f"✈️ Flight found: status='{flight_row['status']}', aircraft_id='{flight_row['aircraft_id']}'")
+            
+            if flight_row['status'] != "scheduled":
+                print(f"❌ Flight {flight_id} status is '{flight_row['status']}', expected 'scheduled'")
                 return False
             
             aircraft_id = flight_row['aircraft_id']
