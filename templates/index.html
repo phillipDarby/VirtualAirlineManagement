@@ -99,9 +99,43 @@
             
             
             <div class="control-group">
-                <button id="toggle-flight-simulator" class="btn btn-warning" title="Flight Simulator (Full Screen)">
-                    <i class="fas fa-fighter-jet"></i>
-                </button>
+                <div class="dropdown">
+                    <button class="btn btn-warning dropdown-toggle" type="button" id="flight-simulator-dropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Flight Simulator (Full Screen)">
+                        <i class="fas fa-fighter-jet"></i> Flight Simulator
+                    </button>
+                    <div class="dropdown-menu" aria-labelledby="flight-simulator-dropdown">
+                        <a class="dropdown-item" href="#" data-city="manhattan" data-lon="-73.9851" data-lat="40.7589" data-alt="3000">
+                            <i class="fas fa-building"></i> Manhattan, NYC
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="los-angeles" data-lon="-118.2437" data-lat="34.0522" data-alt="3000">
+                            <i class="fas fa-film"></i> Los Angeles, CA
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="paris" data-lon="2.3522" data-lat="48.8566" data-alt="3000">
+                            <i class="fas fa-monument"></i> Paris, France
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="tokyo" data-lon="139.6503" data-lat="35.6762" data-alt="3000">
+                            <i class="fas fa-torii-gate"></i> Tokyo, Japan
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="london" data-lon="-0.1276" data-lat="51.5074" data-alt="3000">
+                            <i class="fas fa-crown"></i> London, UK
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="beijing" data-lon="116.4074" data-lat="39.9042" data-alt="3000">
+                            <i class="fas fa-dragon"></i> Beijing, China
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="sydney" data-lon="151.2093" data-lat="-33.8688" data-alt="3000">
+                            <i class="fas fa-sailboat"></i> Sydney, Australia
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="dubai" data-lon="55.2708" data-lat="25.2048" data-alt="3000">
+                            <i class="fas fa-mosque"></i> Dubai, UAE
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="rio" data-lon="-43.1729" data-lat="-22.9068" data-alt="3000">
+                            <i class="fas fa-mountain"></i> Rio de Janeiro, Brazil
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="cairo" data-lon="31.2357" data-lat="30.0444" data-alt="3000">
+                            <i class="fas fa-pyramid"></i> Cairo, Egypt
+                        </a>
+                    </div>
+                </div>
             </div>
             
             <div class="control-group">

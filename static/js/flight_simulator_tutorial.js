@@ -1,41 +1,16 @@
-// Enhanced Cesium Flight Simulator over Manhattan, NYC
+// Enhanced Cesium Flight Simulator with selectable famous cities
 // Based on https://sandcastle.cesium.com/?src=HeadingPitchRoll.html
-// Features: 3D buildings, terrain, starting position above Manhattan skyline
+// Features: 3D buildings, terrain, starting position above selected city
 
-function initTutorialFlightSimulator(viewer) {
-    console.log('🛩️ Initializing Manhattan Flight Simulator with Google Photorealistic 3D Tiles...');
+function initTutorialFlightSimulator(viewer, cityName = 'Manhattan, NYC', longitude = -73.9851, latitude = 40.7589, altitude = 3000) {
+    console.log(`🛩️ Initializing ${cityName} Flight Simulator with Google Photorealistic 3D Tiles...`);
 
-    // Set Cesium Ion access token for Google Photorealistic 3D Tiles
-    Cesium.Ion.defaultAccessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiIxNmRkMTQ1Zi1hYzEyLTRjM2EtYjkwYi1hMWZhNDQwM2ZkODciLCJpZCI6OTAyNiwic2NvcGVzIjpbImFzciIsImdjIl0sImlhdCI6MTU1MzIzNjIyMX0.wTEQnUzRurGzzNiuaxaXl2QVPq1T5vY2LeCh_I4-RAc";
-
-    // Configure viewer settings and load Google 3D Tiles
-    try {
-        // Load Google Photorealistic 3D Tiles
-        loadGoogle3DTiles(viewer);
-        
-        console.log('🌤️ Using Google Photorealistic 3D Tiles for realistic terrain');
-        
-        // Verify scene is ready
-        if (!viewer.scene) {
-            throw new Error('Cesium scene not available');
-        }
-    } catch (error) {
-        console.warn('⚠️ Scene configuration warning:', error);
-    }
-
-    // Load Google Photorealistic 3D Tiles with collision detection
-    async function loadGoogle3DTiles(viewer) {
-        try {
-            const tileset = await Cesium.Cesium3DTileset.fromIonAssetId(2275207);
-            
-            // Enable physics meshes for collision detection
-            tileset.enableCollision = true;
-            
-            viewer.scene.primitives.add(tileset);
-            console.log('✅ Google Photorealistic 3D Tiles loaded with collision detection');
-        } catch (error) {
-            console.error('❌ Error loading Google 3D Tiles:', error);
-        }
+    // Google Photorealistic 3D Tiles are now loaded by the main viewer
+    console.log(`🌤️ Using Google Photorealistic 3D Tiles for realistic terrain over ${cityName}`);
+    
+    // Verify scene is ready
+    if (!viewer.scene) {
+        throw new Error('Cesium scene not available');
     }
 
     const canvas = viewer.canvas;
@@ -70,7 +45,7 @@ function initTutorialFlightSimulator(viewer) {
     const controller = scene.screenSpaceCameraController;
     let r = 0;
 
-    // Start with aircraft facing southeast over Manhattan for best skyline view
+    // Start with aircraft facing southeast for best city skyline view
     const hpRoll = new Cesium.HeadingPitchRoll(
         Cesium.Math.toRadians(135.0), // heading (southeast)
         Cesium.Math.toRadians(0.0),   // pitch (level)
@@ -90,8 +65,8 @@ function initTutorialFlightSimulator(viewer) {
     // Track which keys are currently pressed
     const keysPressed = new Set();
 
-    // Start above Manhattan, NYC with good view of skyline
-    let position = Cesium.Cartesian3.fromDegrees(-73.9851, 40.7589, 3000.0);
+    // Start above selected city with good view
+    let position = Cesium.Cartesian3.fromDegrees(longitude, latitude, altitude);
     let speedVector = new Cesium.Cartesian3();
     const fixedFrameTransform = Cesium.Transforms.localFrameToFixedFrameGenerator(
         "north",
@@ -129,11 +104,11 @@ function initTutorialFlightSimulator(viewer) {
                     loop: Cesium.ModelAnimationLoop.REPEAT,
                 });
 
-                // Set up camera for Manhattan flyover view
+                // Set up camera for city flyover view
                 r = 2.0 * Math.max(planePrimitive.boundingSphere.radius, camera.frustum.near);
                 controller.minimumZoomDistance = r * 0.5;
                 const center = planePrimitive.boundingSphere.center;
-                // Face southeast for good Manhattan skyline view
+                // Face southeast for good city skyline view
                 const heading = Cesium.Math.toRadians(135.0);
                 const pitch = Cesium.Math.toRadians(-15.0);
                 hpRange.heading = heading;
@@ -262,9 +237,23 @@ function initTutorialFlightSimulator(viewer) {
                     position,
                 );
                 
-                // Simple terrain collision detection (lightweight)
+                // Simple terrain collision detection (compatible with Photorealistic 3D Tiles)
                 const cartographic = Cesium.Cartographic.fromCartesian(position);
-                const terrainHeight = scene.globe.getHeight(cartographic) || 0;
+                let terrainHeight = 0;
+                
+                // Try to get terrain height - compatible with both globe and photorealistic tiles
+                try {
+                    if (scene.globe && scene.globe.getHeight) {
+                        terrainHeight = scene.globe.getHeight(cartographic) || 0;
+                    } else {
+                        // For photorealistic tiles, use a conservative ground level estimate
+                        terrainHeight = 0; // Sea level as safe minimum
+                    }
+                } catch (error) {
+                    // Fallback to sea level if terrain height detection fails
+                    terrainHeight = 0;
+                }
+                
                 const minAltitude = terrainHeight + 50;
                 
                 // Check for crash conditions
@@ -370,8 +359,8 @@ function initTutorialFlightSimulator(viewer) {
             crashModal.style.display = 'none';
         }
         
-        // Reset aircraft position to initial Manhattan position
-        const initialPosition = Cesium.Cartesian3.fromDegrees(-74.006, 40.7589, 1000); // Above Manhattan
+        // Reset aircraft position to initial city position
+        const initialPosition = Cesium.Cartesian3.fromDegrees(longitude, latitude, 1000); // Above selected city
         position = initialPosition;
         
         // Reset flight parameters
