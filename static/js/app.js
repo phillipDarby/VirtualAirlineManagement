@@ -335,8 +335,33 @@ class AircraftTracker {
             this.toggle2DMapMode();
         });
 
-        document.getElementById('toggle-flight-simulator').addEventListener('click', () => {
-            this.startFlightSimulator();
+        // Handle flight simulator dropdown
+        const dropdownToggle = document.getElementById('flight-simulator-dropdown');
+        const dropdownMenu = dropdownToggle.nextElementSibling;
+        
+        dropdownToggle.addEventListener('click', (e) => {
+            e.preventDefault();
+            dropdownMenu.classList.toggle('show');
+        });
+        
+        // Close dropdown when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!dropdownToggle.contains(e.target) && !dropdownMenu.contains(e.target)) {
+                dropdownMenu.classList.remove('show');
+            }
+        });
+        
+        // Handle flight simulator dropdown clicks
+        document.querySelectorAll('#flight-simulator-dropdown + .dropdown-menu .dropdown-item').forEach(item => {
+            item.addEventListener('click', (e) => {
+                e.preventDefault();
+                const cityName = item.textContent.trim();
+                const longitude = parseFloat(item.dataset.lon);
+                const latitude = parseFloat(item.dataset.lat);
+                const altitude = parseFloat(item.dataset.alt);
+                dropdownMenu.classList.remove('show'); // Close dropdown
+                this.startFlightSimulator(cityName, longitude, latitude, altitude);
+            });
         });
 
         document.getElementById('exit-globe-mode').addEventListener('click', () => {
@@ -627,6 +652,11 @@ class AircraftTracker {
         // Store airports for use by other functions
         this.AIRPORTS = airports;
         console.log(`📍 Loaded ${Object.keys(airports).length} airports from API`);
+        console.log(`📍 DEBUG - First 10 airports:`, Object.keys(airports).slice(0, 10));
+        console.log(`📍 DEBUG - ZUUU included?`, 'ZUUU' in airports);
+        if ('ZUUU' in airports) {
+            console.log(`📍 DEBUG - ZUUU coordinates:`, airports['ZUUU']);
+        }
         
         // Check if map is initialized
         if (!this.map) {
@@ -1001,7 +1031,10 @@ class AircraftTracker {
         
         // Store parked aircraft data
         if (data.parked_aircraft) {
+            console.log('📡 DEBUG - Received parked aircraft data:', data.parked_aircraft);
             this.parkedAircraft = data.parked_aircraft;
+        } else {
+            console.log('📡 DEBUG - No parked_aircraft field in data:', Object.keys(data));
         }
         
         if (this.isGlobeMode && this.globeLayer3D) {
@@ -1323,14 +1356,23 @@ class AircraftTracker {
         try {
             console.log('🌍 Initializing Globe Flight Map...');
             
+            // Check if MapTiler SDK is available
+            if (typeof maptilersdk === 'undefined') {
+                throw new Error('MapTiler SDK not loaded');
+            }
+            
             // Remove loading indicator
             const loadingElement = document.querySelector('.globe-loading');
             if (loadingElement) {
                 loadingElement.remove();
             }
             
-            // Configure MapTiler SDK
-            maptilersdk.config.apiKey = this.maptilerApiKey;
+            // Configure MapTiler SDK with error checking
+            if (maptilersdk.config) {
+                maptilersdk.config.apiKey = this.maptilerApiKey;
+            } else {
+                console.warn('⚠️ MapTiler SDK config object not available');
+            }
             
             // Create globe map container
             const globeContainer = document.getElementById('globe-flight-container');
@@ -1356,12 +1398,18 @@ class AircraftTracker {
             await this.globeMap.onReadyAsync();
             
             // Add 3D layer for aircraft
-            this.globeLayer3D = new maptiler3d.Layer3D("globe-aircraft-layer");
-            this.globeMap.addLayer(this.globeLayer3D);
+            if (typeof maptiler3d !== 'undefined') {
+                this.globeLayer3D = new maptiler3d.Layer3D("globe-aircraft-layer");
+                this.globeMap.addLayer(this.globeLayer3D);
+            } else {
+                console.warn('⚠️ MapTiler 3D SDK not loaded, 3D aircraft features disabled');
+            }
             
             // Configure lighting exactly like tutorial
-            this.globeLayer3D.setAmbientLight({intensity: 2});
-            this.globeLayer3D.addPointLight("point-light", {intensity: 30});
+            if (this.globeLayer3D) {
+                this.globeLayer3D.setAmbientLight({intensity: 2});
+                this.globeLayer3D.addPointLight("point-light", {intensity: 30});
+            }
             
             console.log('✅ Globe map initialized');
             
@@ -1422,6 +1470,19 @@ class AircraftTracker {
         try {
             console.log(`🌍 GLOBE UPDATE: Processing ${data.flights?.length || 0} flying + ${this.parkedAircraft?.length || 0} parked aircraft - selectedFlight: ${this.selectedFlight}`);
             
+            // DEBUG: Log parked aircraft data
+            if (this.parkedAircraft && this.parkedAircraft.length > 0) {
+                console.log('🏠 DEBUG - Parked aircraft data:', this.parkedAircraft);
+                this.parkedAircraft.forEach(aircraft => {
+                    console.log(`🏠 DEBUG - Aircraft ${aircraft.id}: location=${aircraft.location || aircraft.current_airport}, state=${aircraft.state}`);
+                });
+            } else {
+                console.log('🏠 DEBUG - No parked aircraft data available');
+                console.log('🏠 DEBUG - Current this.parkedAircraft:', this.parkedAircraft);
+                console.log('🏠 DEBUG - Type of this.parkedAircraft:', typeof this.parkedAircraft);
+                console.log('🏠 DEBUG - Is array?', Array.isArray(this.parkedAircraft));
+            }
+            
             // Update flying aircraft
             if (data.flights) {
                 for (const flight of data.flights) {
@@ -1452,17 +1513,19 @@ class AircraftTracker {
                         // Apply heading offset for globe mode 3D model orientation
                         const globeHeading = (properHeading + 270) % 360; // Adjust for model's forward direction (nose points forward)
                         
-                        await this.globeLayer3D.addMeshFromURL(
-                            aircraftId,
-                            "/static/models/aircraft/a340.glb", // Your local file
-                            {
-                                lngLat: [flight.lon, flight.lat],
-                                heading: globeHeading,
-                                scale: scale, // Dynamic scale based on altitude
-                                altitude: visualAltitude, // Realistic altitude for 3D positioning
-                                altitudeReference: maptiler3d.AltitudeReference.MEAN_SEA_LEVEL,
-                            }
-                        );
+                        if (this.globeLayer3D) {
+                            await this.globeLayer3D.addMeshFromURL(
+                                aircraftId,
+                                "/static/models/aircraft/a340.glb", // Your local file
+                                {
+                                    lngLat: [flight.lon, flight.lat],
+                                    heading: globeHeading,
+                                    scale: scale, // Dynamic scale based on altitude
+                                    altitude: visualAltitude, // Realistic altitude for 3D positioning
+                                    altitudeReference: maptiler3d.AltitudeReference.MEAN_SEA_LEVEL,
+                                }
+                            );
+                        }
                         
                         // 📹 AUTO-ZOOM: Adjust camera zoom to maintain aircraft visibility
                         this.autoZoomForAircraft(flight, cameraZoom);
@@ -1488,12 +1551,14 @@ class AircraftTracker {
                         const globeHeading = (heading + 270) % 360; // Adjust for model's forward direction (nose points forward)
                         
                         // Update existing aircraft position with dynamic scaling
-                        this.globeLayer3D.modifyMesh(aircraftId, {
-                            lngLat: [flight.lon, flight.lat],
-                            heading: globeHeading,
-                            scale: scale, // Dynamic scale based on altitude
-                            altitude: visualAltitude // Realistic altitude for 3D positioning
-                        });
+                        if (this.globeLayer3D) {
+                            this.globeLayer3D.modifyMesh(aircraftId, {
+                                lngLat: [flight.lon, flight.lat],
+                                heading: globeHeading,
+                                scale: scale, // Dynamic scale based on altitude
+                                altitude: visualAltitude // Realistic altitude for 3D positioning
+                            });
+                        }
                         
                         // 📹 AUTO-ZOOM: Adjust camera zoom to maintain aircraft visibility
                         this.autoZoomForAircraft(flight, cameraZoom);
@@ -1512,69 +1577,165 @@ class AircraftTracker {
 
             // Update parked aircraft
             if (this.parkedAircraft && Array.isArray(this.parkedAircraft)) {
+                console.log(`🏠 DEBUG - Processing ${this.parkedAircraft.length} parked aircraft for globe display`);
+                
                 for (const aircraft of this.parkedAircraft) {
                     const aircraftId = `globe-parked-${aircraft.id}`;
+                    console.log(`🏠 DEBUG - Processing parked aircraft: ${aircraft.id} -> ${aircraftId}`);
                     
                     // Get airport coordinates
                     const airport = this.AIRPORTS[aircraft.location || aircraft.current_airport];
                     if (!airport) {
                         console.warn(`⚠️ Airport not found for parked aircraft ${aircraft.id}: ${aircraft.location || aircraft.current_airport}`);
+                        console.log('🏠 DEBUG - Available airports count:', Object.keys(this.AIRPORTS).length);
+                        console.log('🏠 DEBUG - Looking for airport:', aircraft.location || aircraft.current_airport);
+                        console.log('🏠 DEBUG - Airport keys starting with Z:', Object.keys(this.AIRPORTS).filter(k => k.startsWith('Z')));
+                        console.log('🏠 DEBUG - Sample airports:', Object.keys(this.AIRPORTS).slice(0, 10));
                         continue;
                     }
                     
-                    // Validate coordinates
-                    if (!airport.longitude || !airport.latitude || 
-                        isNaN(airport.longitude) || isNaN(airport.latitude)) {
-                        console.warn(`⚠️ Invalid coordinates for airport ${aircraft.location || aircraft.current_airport}: [${airport.longitude}, ${airport.latitude}]`);
+                    console.log(`🏠 DEBUG - Airport found for ${aircraft.id}: ${aircraft.location || aircraft.current_airport} at [${airport.longitude || airport.lon}, ${airport.latitude || airport.lat}]`);
+                    
+                    // Validate coordinates (handle both lon/lat and longitude/latitude formats)
+                    const longitude = airport.longitude || airport.lon;
+                    const latitude = airport.latitude || airport.lat;
+                    
+                    if (!longitude || !latitude || isNaN(longitude) || isNaN(latitude)) {
+                        console.warn(`⚠️ Invalid coordinates for airport ${aircraft.location || aircraft.current_airport}: [${longitude}, ${latitude}] (raw: ${JSON.stringify(airport)})`);
                         continue;
                     }
                     
-                    // Check if parked aircraft already exists
+                    // Check if parked aircraft already exists or if there's a transitioning flying aircraft
                     const existingAircraft = this.aircraft3DModels.has(aircraftId);
+                    const transitioningFlying = this.aircraft3DModels.has(`globe-aircraft-${aircraft.id}`);
                     
-                    if (!existingAircraft) {
-                        console.log(`🏠 Adding parked aircraft ${aircraft.id} to globe at ${aircraft.location || aircraft.current_airport}`);
+                    if (!existingAircraft && !transitioningFlying) {
+                        console.log(`🏠 DEBUG - Creating new parked aircraft ${aircraft.id} at ${aircraft.location || aircraft.current_airport}`);
                         
-                        await this.globeLayer3D.addMeshFromURL(
-                            aircraftId,
-                            "/static/models/aircraft/a340.glb", // Your local file
-                            {
-                                lngLat: [airport.longitude, airport.latitude],
-                                heading: Math.random() * 360, // Random parking orientation
-                                scale: 800, // Larger scale for ground visibility
-                                altitude: 0, // Ground level for parked aircraft
-                                altitudeReference: maptiler3d.AltitudeReference.MEAN_SEA_LEVEL,
+                        try {
+                            console.log(`🏠 DEBUG - About to call addMeshFromURL for ${aircraftId} at [${longitude}, ${latitude}]`);
+                            
+                            if (this.globeLayer3D) {
+                                await this.globeLayer3D.addMeshFromURL(
+                                    aircraftId,
+                                    "/static/models/aircraft/a340.glb", // Your local file
+                                {
+                                    lngLat: [longitude, latitude],
+                                    heading: Math.random() * 360, // Random parking orientation
+                                    scale: 10, // Airport-appropriate scale for parked aircraft
+                                    altitude: 5, // On the ground at airport
+                                    altitudeReference: maptiler3d.AltitudeReference.MEAN_SEA_LEVEL,
+                                }
+                            );
+                            
+                                console.log(`🏠 DEBUG - addMeshFromURL completed for ${aircraftId}`);
+                                
+                                this.aircraft3DModels.set(aircraftId, {
+                                    aircraft: aircraft,
+                                    isParked: true,
+                                    location: airport,
+                                    lastUpdate: Date.now()
+                                });
                             }
-                        );
-                        
-                        this.aircraft3DModels.set(aircraftId, {
-                            aircraft: aircraft,
-                            isParked: true,
-                            location: airport,
-                            lastUpdate: Date.now()
-                        });
-                        
-                        console.log(`🏠 Added parked aircraft ${aircraft.id} to globe at ${aircraft.location || aircraft.current_airport} [${airport.longitude}, ${airport.latitude}]`);
+                            
+                            console.log(`✅ Successfully added parked aircraft ${aircraft.id} to globe at ${aircraft.location || aircraft.current_airport} [${longitude}, ${latitude}]`);
+                            console.log(`🏠 DEBUG - Total aircraft in 3D models now:`, this.aircraft3DModels.size);
+                        } catch (error) {
+                            console.error(`❌ Error adding parked aircraft ${aircraft.id} to globe:`, error);
+                            console.error(`❌ Error details:`, error.message, error.stack);
+                        }
+                    } else {
+                        console.log(`🏠 DEBUG - Skipping aircraft ${aircraft.id}: existingAircraft=${existingAircraft}, transitioningFlying=${transitioningFlying}`);
                     }
                 }
             }
 
-            // Remove aircraft that are no longer in the data
+            // Handle aircraft transitions and cleanup
             const currentFlightIds = new Set(data.flights?.map(f => `globe-aircraft-${f.id}`) || []);
             const currentParkedIds = new Set(this.parkedAircraft?.map(p => `globe-parked-${p.id}`) || []);
             
             for (const [aircraftId, aircraftData] of this.aircraft3DModels.entries()) {
                 let shouldRemove = false;
+                let shouldTransform = false;
                 
                 if (aircraftId.startsWith('globe-aircraft-') && !currentFlightIds.has(aircraftId)) {
-                    shouldRemove = true;
+                    // Check if this flying aircraft has become a parked aircraft
+                    const aircraftNumber = aircraftId.replace('globe-aircraft-', '');
+                    const correspondingParkedId = `globe-parked-${aircraftNumber}`;
+                    
+                    if (currentParkedIds.has(correspondingParkedId)) {
+                        // Aircraft landed - transform from flying to parked
+                        shouldTransform = true;
+                        console.log(`🛬 Aircraft ${aircraftNumber} landed - transforming to parked state`);
+                        
+                        try {
+                            // Find the parked aircraft data
+                            const parkedAircraft = this.parkedAircraft?.find(p => p.id === aircraftNumber);
+                            if (parkedAircraft) {
+                                const airport = this.AIRPORTS[parkedAircraft.location || parkedAircraft.current_airport];
+                                if (airport) {
+                                    // Animate the aircraft landing at the airport
+                                    console.log(`🛬 Aircraft ${aircraftNumber} landing at ${parkedAircraft.location || parkedAircraft.current_airport} - showing landing animation`);
+                                    
+                                    // Position aircraft at airport but slightly elevated for landing effect
+                                    const landingLon = airport.longitude || airport.lon;
+                                    const landingLat = airport.latitude || airport.lat;
+                                    if (this.globeLayer3D) {
+                                        this.globeLayer3D.modifyMesh(aircraftId, {
+                                            lngLat: [landingLon, landingLat],
+                                            heading: Math.random() * 360, // Random approach heading
+                                            scale: 10, // Airport-appropriate scale for parked aircraft
+                                            altitude: 500, // Low altitude for approach/landing
+                                            altitudeReference: maptiler3d.AltitudeReference.MEAN_SEA_LEVEL,
+                                        });
+                                    }
+                                    
+                                    // Mark this aircraft for delayed removal (it will become parked in next cycle)
+                                    this.aircraft3DModels.set(aircraftId, {
+                                        ...aircraftData,
+                                        transitioningToParked: true,
+                                        landingAirport: airport,
+                                        lastUpdate: Date.now()
+                                    });
+                                    
+                                    shouldRemove = false; // Don't remove yet
+                                    shouldTransform = false;
+                                } else {
+                                    console.warn(`⚠️ Airport not found for landing aircraft ${aircraftNumber}: ${parkedAircraft.location || parkedAircraft.current_airport}`);
+                                    shouldRemove = true;
+                                }
+                            } else {
+                                console.warn(`⚠️ Parked aircraft data not found for ${aircraftNumber}`);
+                                shouldRemove = true;
+                            }
+                        } catch (error) {
+                            console.error(`❌ Error transforming aircraft ${aircraftNumber} to parked:`, error);
+                            shouldRemove = true;
+                        }
+                    } else {
+                        // Aircraft truly disappeared (sold, etc.)
+                        shouldRemove = true;
+                    }
                 } else if (aircraftId.startsWith('globe-parked-') && !currentParkedIds.has(aircraftId)) {
+                    // Parked aircraft was sold or took off
                     shouldRemove = true;
+                } else if (aircraftData.transitioningToParked) {
+                    // Aircraft is transitioning to parked state - check if parked version exists
+                    const aircraftNumber = aircraftId.replace('globe-aircraft-', '');
+                    const correspondingParkedId = `globe-parked-${aircraftNumber}`;
+                    
+                    if (this.aircraft3DModels.has(correspondingParkedId)) {
+                        // Parked version now exists, remove the transitioning flying version
+                        shouldRemove = true;
+                        console.log(`🏁 Removing transitioning aircraft ${aircraftNumber} - parked version now active`);
+                    }
                 }
                 
-                if (shouldRemove) {
+                if (shouldRemove && !shouldTransform) {
                     try {
-                        this.globeLayer3D.removeMesh(aircraftId);
+                        if (this.globeLayer3D) {
+                            this.globeLayer3D.removeMesh(aircraftId);
+                        }
                         this.aircraft3DModels.delete(aircraftId);
                         console.log(`🗑️ Removed aircraft ${aircraftId} from globe`);
                     } catch (error) {
@@ -2452,19 +2613,19 @@ class AircraftTracker {
         let scale, visualAltitude, cameraZoom;
         
         if (status === 'parked') {
-            // 🅿️ PARKED: Aircraft is resting at airport - extremely tiny size on ground
-            scale = 0.1; // MICROSCOPIC for parked aircraft (like real airplane from space)
+            // 🅿️ PARKED: Aircraft is resting at airport - airport-sized scale on ground
+            scale = 10; // Airport-appropriate size for parked aircraft
             visualAltitude = 5; // On the ground at airport
             cameraZoom = 20; // MAXIMUM ZOOM to see microscopic parked aircraft
             
-            console.log(`🅿️ PARKED: scale=${scale} (MICROSCOPIC parked aircraft), alt=${visualAltitude}m, zoom=${cameraZoom}`);
+            console.log(`🅿️ PARKED: scale=${scale} (ULTRA-MICROSCOPIC parked aircraft), alt=${visualAltitude}m, zoom=${cameraZoom}`);
             
         } else if (status === 'departing') {
             // 🛫 TAKEOFF: Aircraft starts TINY (realistic airplane size on runway) and gets BIGGER as it climbs towards space
             const takeoffProgress = Math.min(progress / 0.05, 1.0); // 0 to 1 during first 5%
             
             // Aircraft gets BIGGER as it climbs higher (closer to space camera perspective)
-            scale = 0.1 + (99.9 * takeoffProgress); // 0.1 → 100 (EXTREME size increase climbing to space)
+            scale = 10 + (90 * takeoffProgress); // 10 → 100 (size increase climbing to space)
             visualAltitude = 5 + (cruiseAltitudeMeters - 5) * takeoffProgress; // Climb from runway to cruise
             
             // 📹 AUTO-ZOOM: Zoom out as aircraft gets bigger to maintain apparent size
@@ -2478,7 +2639,7 @@ class AircraftTracker {
             const safeLandingProgress = Math.max(0, Math.min(1, landingProgress));
             
             // Aircraft gets TINY as it descends farther from space camera (realistic space perspective!)
-            scale = 100 - (99.9 * safeLandingProgress); // 100 → 0.1 (EXTREME size decrease landing on runway)
+            scale = 100 - (90 * safeLandingProgress); // 100 → 10 (size decrease landing on runway)
             visualAltitude = cruiseAltitudeMeters - (cruiseAltitudeMeters - 5) * safeLandingProgress; // Descend to runway
             
             // 📹 AUTO-ZOOM: Zoom in as aircraft gets smaller to maintain apparent size
@@ -2496,7 +2657,7 @@ class AircraftTracker {
         }
         
         // Ensure reasonable scale bounds - allow extremely tiny aircraft on ground
-        scale = Math.max(0.1, Math.min(150, scale)); // Allow much smaller aircraft on ground
+        scale = Math.max(10, Math.min(150, scale)); // Allow appropriately sized aircraft on ground
         
         // Ensure aircraft land/park properly on runway with extreme zoom
         if (status === 'arriving' && progress > 99.8) {
@@ -2780,7 +2941,7 @@ class AircraftTracker {
     }
 
     createAICurvedRoute(originCoords, destCoords) {
-        console.log(`🔍 Creating AI curve from:`, originCoords, 'to:', destCoords);
+        console.log(`🔍 Creating AI great circle route from:`, originCoords, 'to:', destCoords);
         
         // Validate input coordinates
         if (!originCoords || !destCoords || originCoords.length !== 2 || destCoords.length !== 2) {
@@ -2788,51 +2949,24 @@ class AircraftTracker {
             return [[0, 0], [0, 0]]; // Return fallback coordinates
         }
         
-        // Create a curved path between two points for visual appeal
+        // Use great circle route (same as aircraft flight paths) for realistic navigation
         const [lat1, lon1] = originCoords;
         const [lat2, lon2] = destCoords;
         
-        console.log(`🔍 AI Curve coordinates: (${lat1}, ${lon1}) → (${lat2}, ${lon2})`);
+        console.log(`🔍 AI Great Circle route: (${lat1}, ${lon1}) → (${lat2}, ${lon2})`);
         
-        // For very short distances, just return a straight line
-        const distance = Math.sqrt(Math.pow(lat2 - lat1, 2) + Math.pow(lon2 - lon1, 2));
-        if (distance < 1) {
-            console.log(`📏 Short distance (${distance}), using straight line`);
-            return [[lat1, lon1], [lat2, lon2]];
-        }
-        
-        // Calculate midpoint
-        const midLat = (lat1 + lat2) / 2;
-        const midLon = (lon1 + lon2) / 2;
-        
-        // Calculate curve offset based on distance
-        const curveOffset = Math.min(distance * 0.2, 10); // Max 10 degree offset
-        
-        // Create curve perpendicular to the line
-        const deltaLat = lat2 - lat1;
-        const deltaLon = lon2 - lon1;
-        const perpLat = -deltaLon * (curveOffset / distance);
-        const perpLon = deltaLat * (curveOffset / distance);
-        
-        // Control point for the curve
-        const controlLat = midLat + perpLat;
-        const controlLon = midLon + perpLon;
-        
-        // Generate points along the curve
+        // Generate points along great circle route
         const points = [];
-        const numPoints = 20;
+        const distanceNm = this.calculateGreatCircleDistance(lat1, lon1, lat2, lon2);
+        const numPoints = Math.max(20, Math.floor(distanceNm / 100)); // Point every ~100nm
         
         for (let i = 0; i <= numPoints; i++) {
-            const t = i / numPoints;
-            
-            // Quadratic Bezier curve formula
-            const lat = (1 - t) * (1 - t) * lat1 + 2 * (1 - t) * t * controlLat + t * t * lat2;
-            const lon = (1 - t) * (1 - t) * lon1 + 2 * (1 - t) * t * controlLon + t * t * lon2;
-            
+            const progress = i / numPoints;
+            const [lat, lon] = this.calculateGreatCirclePosition(lat1, lon1, lat2, lon2, progress);
             points.push([lat, lon]);
         }
         
-        console.log(`✅ Created AI curve with ${points.length} points:`, points[0], '→', points[points.length-1]);
+        console.log(`✅ Created AI great circle route with ${points.length} points (${distanceNm}nm):`, points[0], '→', points[points.length-1]);
         return points;
     }
 
@@ -2912,70 +3046,92 @@ class AircraftTracker {
     }
 
     createCurvedRoute(start, end, options) {
-        // Create curved route optimized for 2D flat map projection
+        // Use the same great circle calculation as aircraft flight paths for consistency
         const [lat1, lon1] = start;
         const [lat2, lon2] = end;
         
-        // Handle trans-Pacific longitude wrapping for great circle routes (same as aircraft path)
-        let adjustedLon2 = lon2;
+        // Generate points along great circle route (same as backend aircraft positioning)
+        const points = [];
+        const distanceNm = this.calculateGreatCircleDistance(lat1, lon1, lat2, lon2);
+        const numPoints = Math.max(20, Math.floor(distanceNm / 100)); // Point every ~100nm
         
-        // Fix trans-Pacific routes (KLAX to ZUUU, etc.)
-        if (Math.abs(lon2 - lon1) > 180) {
-            if (lon2 > lon1) {
-                adjustedLon2 = lon2 - 360; // Going westward across Pacific
+        for (let i = 0; i <= numPoints; i++) {
+            const progress = i / numPoints;
+            const [lat, lon] = this.calculateGreatCirclePosition(lat1, lon1, lat2, lon2, progress);
+            points.push([lat, lon]);
+        }
+        
+        return L.polyline(points, options);
+    }
+
+    calculateGreatCirclePosition(lat1, lon1, lat2, lon2, progress) {
+        // JavaScript implementation matching the Python backend calculate_great_circle_position()
+        
+        // Convert degrees to radians
+        const lat1Rad = lat1 * Math.PI / 180;
+        const lon1Rad = lon1 * Math.PI / 180;
+        const lat2Rad = lat2 * Math.PI / 180;
+        const lon2Rad = lon2 * Math.PI / 180;
+        
+        // Handle longitude wrapping for trans-Pacific flights (choose shorter path)
+        let dlon = lon2Rad - lon1Rad;
+        if (Math.abs(dlon) > Math.PI) {
+            if (dlon > 0) {
+                dlon = dlon - 2 * Math.PI;
             } else {
-                adjustedLon2 = lon2 + 360; // Going eastward across Pacific
+                dlon = dlon + 2 * Math.PI;
             }
         }
         
-        // Calculate distance and direction using adjusted longitude
-        const deltaLat = lat2 - lat1;
-        const deltaLon = adjustedLon2 - lon1;
-        const distance = Math.sqrt(deltaLat * deltaLat + deltaLon * deltaLon);
+        // Calculate great circle distance
+        const greatCircleDistance = Math.acos(
+            Math.sin(lat1Rad) * Math.sin(lat2Rad) + 
+            Math.cos(lat1Rad) * Math.cos(lat2Rad) * Math.cos(Math.abs(dlon))
+        );
         
-        // For very short routes, use straight line
-        if (distance < 5) {
-            return L.polyline([start, end], options);
+        // For very short distances, use linear interpolation
+        if (greatCircleDistance < 0.001) {
+            const lat = lat1 + (lat2 - lat1) * progress;
+            let lon = lon1 + (lon2 - lon1) * progress;
+            
+            // Handle longitude wrapping for display
+            if (lon > 180) lon -= 360;
+            else if (lon < -180) lon += 360;
+            
+            return [lat, lon];
         }
         
-        // Calculate curve parameters for 2D map using adjusted longitude
-        const midLat = (lat1 + lat2) / 2;
-        const midLon = (lon1 + adjustedLon2) / 2;
+        // Spherical interpolation along great circle
+        const A = Math.sin((1 - progress) * greatCircleDistance) / Math.sin(greatCircleDistance);
+        const B = Math.sin(progress * greatCircleDistance) / Math.sin(greatCircleDistance);
         
-        // Curve offset based on distance - smaller for 2D map
-        const curveOffset = Math.min(distance * 0.15, 15); // Max 15 degree offset
+        const x = A * Math.cos(lat1Rad) * Math.cos(lon1Rad) + B * Math.cos(lat2Rad) * Math.cos(lon2Rad);
+        const y = A * Math.cos(lat1Rad) * Math.sin(lon1Rad) + B * Math.cos(lat2Rad) * Math.sin(lon2Rad);
+        const z = A * Math.sin(lat1Rad) + B * Math.sin(lat2Rad);
         
-        // Calculate perpendicular direction for curve
-        const perpLat = -deltaLon * (curveOffset / distance);
-        const perpLon = deltaLat * (curveOffset / distance);
+        // Convert back to lat/lon in degrees
+        const lat = Math.atan2(z, Math.sqrt(x * x + y * y)) * 180 / Math.PI;
+        const lon = Math.atan2(y, x) * 180 / Math.PI;
         
-        // Control point for curve
-        const controlLat = midLat + perpLat;
-        const controlLon = midLon + perpLon;
+        return [lat, lon];
+    }
+
+    calculateGreatCircleDistance(lat1, lon1, lat2, lon2) {
+        // Haversine formula for great circle distance in nautical miles
+        const lat1Rad = lat1 * Math.PI / 180;
+        const lon1Rad = lon1 * Math.PI / 180;
+        const lat2Rad = lat2 * Math.PI / 180;
+        const lon2Rad = lon2 * Math.PI / 180;
         
-        // Create smooth curved path
-        const points = [];
-        const numPoints = 15; // Fewer points for smoother performance
+        const dlat = lat2Rad - lat1Rad;
+        const dlon = lon2Rad - lon1Rad;
         
-        for (let i = 0; i <= numPoints; i++) {
-            const t = i / numPoints;
-            
-            // Quadratic Bezier curve formula using adjusted longitude
-            const lat = (1 - t) * (1 - t) * lat1 + 2 * (1 - t) * t * controlLat + t * t * lat2;
-            const lon = (1 - t) * (1 - t) * lon1 + 2 * (1 - t) * t * controlLon + t * t * adjustedLon2;
-            
-            // Wrap longitude back to [-180, 180] range for display
-            let displayLon = lon;
-            if (displayLon > 180) displayLon -= 360;
-            if (displayLon < -180) displayLon += 360;
-            
-            points.push([lat, displayLon]);
-        }
+        const a = Math.sin(dlat/2)**2 + Math.cos(lat1Rad) * Math.cos(lat2Rad) * Math.sin(dlon/2)**2;
+        const c = 2 * Math.asin(Math.sqrt(a));
         
-        return L.polyline(points, {
-            ...options,
-            smoothFactor: 0.5 // Better smoothing for 2D map
-        });
+        // Earth radius in nautical miles
+        const distanceNm = 3440.065 * c;
+        return distanceNm;
     }
 
     displayRouteNetwork(routes) {
@@ -3469,8 +3625,8 @@ class AircraftTracker {
     }
 
     // Cesium Flight Simulator Methods
-    async startFlightSimulator() {
-        console.log('🛩️ Starting Cesium Flight Simulator...');
+    async startFlightSimulator(cityName = 'Manhattan, NYC', longitude = -73.9851, latitude = 40.7589, altitude = 3000) {
+        console.log(`🛩️ Starting Cesium Flight Simulator over ${cityName}...`);
         
         this.isCesiumMode = true;
         
@@ -3497,13 +3653,20 @@ class AircraftTracker {
         
         // Initialize Cesium viewer if not already done
         if (!this.cesiumViewer) {
-            await this.initCesiumViewer();
+            await this.initCesiumViewer(cityName, longitude, latitude, altitude);
+        } else {
+            // Reinitialize the flight simulator with new city coordinates
+            if (window.initTutorialFlightSimulator) {
+                window.initTutorialFlightSimulator(this.cesiumViewer, cityName, longitude, latitude, altitude);
+            } else {
+                console.error('❌ Tutorial flight simulator function not found');
+            }
         }
         
         console.log('✅ Cesium Flight Simulator activated');
     }
 
-    async initCesiumViewer() {
+    async initCesiumViewer(cityName = 'Manhattan, NYC', longitude = -73.9851, latitude = 40.7589, altitude = 3000) {
         try {
             console.log('🌍 Initializing Cesium Viewer...');
             
@@ -3515,83 +3678,58 @@ class AircraftTracker {
             // Set Cesium Ion access token for Google services
             Cesium.Ion.defaultAccessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiIxNmRkMTQ1Zi1hYzEyLTRjM2EtYjkwYi1hMWZhNDQwM2ZkODciLCJpZCI6OTAyNiwic2NvcGVzIjpbImFzciIsImdjIl0sImlhdCI6MTU1MzIzNjIyMX0.wTEQnUzRurGzzNiuaxaXl2QVPq1T5vY2LeCh_I4-RAc";
 
-            // Create Cesium viewer with collision detection support
+            // Create Cesium viewer optimized for Google Photorealistic 3D Tiles
             this.cesiumViewer = new Cesium.Viewer('cesium-container', {
-                baseLayerPicker: false,
-                vrButton: false,
-                geocoder: Cesium.IonGeocodeProviderType.GOOGLE,
-                homeButton: false,
-                sceneModePicker: false,
-                navigationHelpButton: false,
-                animation: false,
                 timeline: false,
+                animation: false,
+                sceneModePicker: false,
+                baseLayerPicker: false,
+                geocoder: Cesium.IonGeocodeProviderType.GOOGLE,
+                // The globe does not need to be displayed since Photorealistic 3D Tiles include terrain
+                globe: false,
+                homeButton: false,
+                navigationHelpButton: false,
+                vrButton: false,
                 fullscreenButton: false
             });
             
-            // Enable sky, sun, and lighting features
-            this.cesiumViewer.scene.skyBox.show = true;
-            this.cesiumViewer.scene.sun.show = true;
-            this.cesiumViewer.scene.moon.show = true;
+            // Enable rendering the sky atmosphere (required for photorealistic tiles)
             this.cesiumViewer.scene.skyAtmosphere.show = true;
-            this.cesiumViewer.scene.globe.enableLighting = true;
-            this.cesiumViewer.scene.globe.showGroundAtmosphere = true;
             
-            // Enable collision detection features
+            // Enable visual enhancements
             this.cesiumViewer.scene.postProcessStages.fxaa.enabled = true;
-            this.cesiumViewer.scene.globe.depthTestAgainstTerrain = true;
 
-            // Enable 3D terrain and NYC buildings asynchronously
+            // Add Google Photorealistic 3D Tiles (includes terrain and buildings)
             try {
-                // Add terrain provider with collision detection enabled
-                const terrainProvider = await Cesium.createWorldTerrainAsync({
-                    requestWaterMask: true,
-                    requestVertexNormals: true
+                const tileset = await Cesium.createGooglePhotorealistic3DTileset({
+                    // Only the Google Geocoder can be used with Google Photorealistic 3D Tiles
+                    onlyUsingWithGoogleGeocoder: true,
                 });
-                this.cesiumViewer.terrainProvider = terrainProvider;
+                this.cesiumViewer.scene.primitives.add(tileset);
+                console.log(`✅ Google Photorealistic 3D Tiles loaded for ${cityName}`);
+            } catch (error) {
+                console.warn(`⚠️ Error loading Google Photorealistic 3D Tiles for ${cityName}:`, error);
                 
-                // Enable terrain collision detection
-                this.cesiumViewer.scene.globe.enableLighting = true;
-                console.log('✅ 3D terrain with collision detection enabled');
-
-                // Load NYC Buildings tileset from Cesium Ion with collision detection
+                // Fallback to traditional terrain + OSM buildings
                 try {
-                    const nycBuildingsTileset = await Cesium.Cesium3DTileset.fromIonAssetId(75343);
+                    // Re-enable globe for traditional rendering
+                    this.cesiumViewer.scene.globe.show = true;
                     
-                    // Enable physics meshes for collision detection
-                    nycBuildingsTileset.enableCollision = true;
-                    
-                    this.cesiumViewer.scene.primitives.add(nycBuildingsTileset);
-                    
-                    // Optional: Add styling to the buildings
-                    const buildingStyle = new Cesium.Cesium3DTileStyle({
-                        meta: {
-                            description: "'Building ${BIN} has height ${Height} meters.'"
-                        },
-                        color: {
-                            conditions: [
-                                ["${Height} >= 300", "rgba(45, 0, 75, 0.5)"],
-                                ["${Height} >= 200", "rgba(102, 71, 151, 0.5)"],
-                                ["${Height} >= 100", "rgba(170, 162, 204, 0.5)"],
-                                ["${Height} >= 50", "rgba(224, 226, 238, 0.5)"],
-                                ["true", "rgba(252, 230, 200, 0.5)"]
-                            ]
-                        }
+                    const terrainProvider = await Cesium.createWorldTerrainAsync({
+                        requestWaterMask: true,
+                        requestVertexNormals: true
                     });
-                    nycBuildingsTileset.style = buildingStyle;
+                    this.cesiumViewer.terrainProvider = terrainProvider;
+                    this.cesiumViewer.scene.globe.enableLighting = true;
+                    this.cesiumViewer.scene.globe.depthTestAgainstTerrain = true;
                     
-                    console.log('✅ NYC 3D Buildings tileset loaded successfully');
-                } catch (buildingsError) {
-                    console.warn('⚠️ Could not load NYC buildings tileset:', buildingsError);
-                    // Fall back to OSM Buildings if available
                     if (Cesium.createOsmBuildings) {
                         this.cesiumViewer.scene.primitives.add(Cesium.createOsmBuildings());
-                        console.log('✅ Fallback to OSM Buildings');
+                        console.log(`✅ Fallback: Traditional terrain + OSM Buildings loaded for ${cityName}`);
                     }
+                } catch (fallbackError) {
+                    console.warn('⚠️ Fallback terrain loading also failed:', fallbackError);
                 }
-                
-            } catch (terrainError) {
-                console.warn('⚠️ Could not load 3D terrain:', terrainError);
-                // Continue without 3D features - flight simulator will still work
             }
 
             // Hide the loading indicator
@@ -3602,7 +3740,7 @@ class AircraftTracker {
 
             // Initialize the tutorial flight simulator
             if (window.initTutorialFlightSimulator) {
-                window.initTutorialFlightSimulator(this.cesiumViewer);
+                window.initTutorialFlightSimulator(this.cesiumViewer, cityName, longitude, latitude, altitude);
             } else {
                 console.error('❌ Tutorial flight simulator function not found');
             }
