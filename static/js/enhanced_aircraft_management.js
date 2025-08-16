@@ -272,14 +272,21 @@ class EnhancedAircraftManager {
     getAircraftActionButtons(aircraft) {
         const buttons = [];
         
+        // Refuel button always available
+        buttons.push(`
+            <button class="btn btn-warning btn-refuel" data-aircraft-id="${aircraft.id}">
+                <i class="fas fa-gas-pump"></i> Refuel
+            </button>
+        `);
+        
+        // Repair button always available
+        buttons.push(`
+            <button class="btn btn-info btn-repair" data-aircraft-id="${aircraft.id}">
+                <i class="fas fa-wrench"></i> Repair
+            </button>
+        `);
+        
         if (aircraft.state === 'parked') {
-            if (aircraft.fuel_percent < 80) {
-                buttons.push(`
-                    <button class="btn btn-warning btn-refuel" data-aircraft-id="${aircraft.id}">
-                        <i class="fas fa-gas-pump"></i> Refuel
-                    </button>
-                `);
-            }
             
             buttons.push(`
                 <button class="btn btn-danger btn-sell" data-aircraft-id="${aircraft.id}">
@@ -318,6 +325,14 @@ class EnhancedAircraftManager {
             btn.addEventListener('click', (e) => {
                 const aircraftId = e.target.closest('button').dataset.aircraftId;
                 this.refuelAircraft(aircraftId);
+            });
+        });
+        
+        // Repair buttons
+        document.querySelectorAll('.btn-repair').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const aircraftId = e.target.closest('button').dataset.aircraftId;
+                this.repairAircraft(aircraftId);
             });
         });
         
@@ -521,6 +536,56 @@ class EnhancedAircraftManager {
         } catch (error) {
             console.error('Error refueling aircraft:', error);
             alert('Error refueling aircraft. Please try again.');
+        }
+    }
+    
+    async repairAircraft(aircraftId) {
+        const aircraft = this.aircraftList.find(a => a.id === aircraftId);
+        if (!aircraft) return;
+        
+        const currentCondition = aircraft.condition_percent || 100;
+        if (currentCondition >= 99.9) {
+            alert('Aircraft is already in excellent condition!');
+            return;
+        }
+        
+        // Calculate estimated repair cost (1% of aircraft value per 1% condition)
+        const conditionToRepair = 100 - currentCondition;
+        const estimatedCost = (aircraft.current_value || 50000000) * 0.01 * (conditionToRepair / 100);
+        
+        const targetCondition = prompt(
+            `Current condition: ${currentCondition.toFixed(1)}%\n` +
+            `Estimated cost to repair to 100%: $${estimatedCost.toLocaleString()}\n\n` +
+            `Enter target condition (${currentCondition.toFixed(1)} - 100):`
+        );
+        
+        if (!targetCondition || isNaN(targetCondition)) return;
+        
+        const target = Math.max(currentCondition, Math.min(100, parseFloat(targetCondition)));
+        
+        try {
+            const response = await fetch('/api/repair_aircraft', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    aircraft_id: aircraftId,
+                    target_condition: target
+                })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                alert(`${data.message}`);
+                this.loadEnhancedFleet(); // Refresh fleet display
+            } else {
+                alert(`Failed to repair aircraft: ${data.message}`);
+            }
+        } catch (error) {
+            console.error('Error repairing aircraft:', error);
+            alert('Error repairing aircraft. Please try again.');
         }
     }
     
@@ -892,7 +957,7 @@ class EnhancedAircraftManager {
             }
             
             // Calculate flight parameters
-            const duration = distance / (aircraft.cruise_speed || 454); // hours
+            const duration = 20.0 / 3600.0; // Fixed 20 seconds converted to hours
             const fuelRequired = duration * (aircraft.fuel_burn_per_hour || 750);
             const actualTicketPrice = Math.min(ticketPrice, priceCap); // Apply price cap
             const revenue = passengers * actualTicketPrice;
@@ -926,7 +991,7 @@ class EnhancedAircraftManager {
             console.error('Error updating flight analysis:', error);
             // Fallback to existing calculation if API fails
             const distance = 800;
-            const duration = distance / (aircraft.cruise_speed || 454);
+            const duration = 20.0 / 3600.0; // Fixed 20 seconds converted to hours
             const fuelRequired = duration * (aircraft.fuel_burn_per_hour || 750);
             const revenue = passengers * ticketPrice;
             const fuelCost = fuelRequired * 6;
@@ -1110,6 +1175,9 @@ class EnhancedAircraftManager {
             'maintenance': 'fas fa-wrench'
         }[aircraft.state] || 'fas fa-question';
         
+        // Generate crew assignments for this specific aircraft
+        const crew = this.generateAircraftCrew(aircraft);
+        
         return `
             <div class="aircraft-summary">
                 <div class="aircraft-info">
@@ -1124,8 +1192,91 @@ class EnhancedAircraftManager {
                     <span class="fuel-level">⛽ ${fuelPercent}%</span>
                     <span class="condition">🔧 ${aircraft.condition_percent.toFixed(1)}%</span>
                 </div>
+                <div class="aircraft-crew">
+                    <span class="crew-info">
+                        <i class="fas fa-user-tie"></i> ${crew.captain} (Capt.) | 
+                        <i class="fas fa-user"></i> ${crew.firstOfficer} (F/O) | 
+                        <i class="fas fa-users"></i> ${crew.cabinCrew.join(', ')}
+                    </span>
+                </div>
             </div>
         `;
+    }
+    
+    // Generate consistent crew assignments based on aircraft registration
+    generateAircraftCrew(aircraft) {
+        // Generate consistent crew based on aircraft registration (hash-based)
+        const seed = this.hashCode(aircraft.registration + aircraft.model);
+        const pilotNames = [
+            'James Wilson', 'Sarah Johnson', 'Michael Brown', 'Emily Davis', 'David Miller',
+            'Jessica Garcia', 'Christopher Martinez', 'Amanda Rodriguez', 'Matthew Anderson',
+            'Ashley Taylor', 'Joshua Thomas', 'Stephanie Jackson', 'Andrew White', 'Melissa Harris',
+            'Daniel Martin', 'Jennifer Thompson', 'Joseph Garcia', 'Laura Martinez', 'Brian Robinson',
+            'Michelle Clark', 'Kevin Rodriguez', 'Elizabeth Lewis', 'Steven Lee', 'Lisa Walker',
+            'Mark Hall', 'Nancy Allen', 'Paul Young', 'Betty King', 'Timothy Wright', 'Sandra Lopez'
+        ];
+        
+        const cabinCrewNames = [
+            'Emma Stone', 'Olivia Chen', 'Sophia Kim', 'Isabella Lopez', 'Mia Rodriguez',
+            'Charlotte Davis', 'Amelia Wilson', 'Harper Miller', 'Evelyn Taylor', 'Abigail Garcia',
+            'Emily Johnson', 'Elizabeth Brown', 'Mila Anderson', 'Ella Thomas', 'Avery Jackson',
+            'Sofia Martinez', 'Camila White', 'Aria Harris', 'Scarlett Martin', 'Victoria Clark'
+        ];
+        
+        // Generate crew based on aircraft type and consistent hashing
+        const captain = pilotNames[this.seededRandom(seed, 0, pilotNames.length)];
+        const firstOfficer = pilotNames[this.seededRandom(seed + 1, 0, pilotNames.length)];
+        
+        // Number of cabin crew based on aircraft size
+        const cabinCrewCount = this.getCabinCrewCount(aircraft.model);
+        const cabinCrew = [];
+        for (let i = 0; i < cabinCrewCount; i++) {
+            cabinCrew.push(cabinCrewNames[this.seededRandom(seed + 2 + i, 0, cabinCrewNames.length)]);
+        }
+        
+        return {
+            captain,
+            firstOfficer,
+            cabinCrew
+        };
+    }
+    
+    // Hash function for consistent randomization
+    hashCode(str) {
+        let hash = 0;
+        for (let i = 0; i < str.length; i++) {
+            const char = str.charCodeAt(i);
+            hash = ((hash << 5) - hash) + char;
+            hash = hash & hash; // Convert to 32-bit integer
+        }
+        return Math.abs(hash);
+    }
+    
+    // Seeded random number generator
+    seededRandom(seed, min, max) {
+        const x = Math.sin(seed) * 10000;
+        return Math.floor((x - Math.floor(x)) * (max - min)) + min;
+    }
+    
+    // Get cabin crew count based on aircraft model
+    getCabinCrewCount(model) {
+        const cabinCrewCounts = {
+            'A220-100': 2, 'A220-300': 2,
+            'A319': 2, 'A320': 3, 'A321': 3, 'A321neo': 3, 'A321XLR': 3,
+            'A330-200': 4, 'A330-900neo': 4,
+            'A340-200': 4, 'A340-300': 5, 'A340-500': 5, 'A340-600': 6,
+            'A350-900': 5, 'A350-1000': 6,
+            'A380': 8,
+            'A390': 9,
+            'B737-700': 2, 'B737-800': 3, 'B737-900': 3,
+            'B737 MAX 7': 2, 'B737 MAX 8': 3, 'B737 MAX 9': 3, 'B737 MAX 10': 3,
+            'B747-8': 6,
+            'B767-200': 3, 'B767-300': 4,
+            'B777-300ER': 5, 'B777-8': 4,
+            'B787-8': 3, 'B787-9': 4, 'B787-10': 4
+        };
+        
+        return cabinCrewCounts[model] || 3;
     }
     
     closeAircraftDetailsModal() {

@@ -88,41 +88,58 @@ class AircraftDatabase:
     """Manages aircraft specifications and market data"""
     
     def __init__(self):
-        # Aircraft specifications - only 4 models we have GLB files for
+        # Complete aircraft specifications - All major Boeing and Airbus models
         self.aircraft_specs = {
-            # Narrow-body aircraft
-            "A321": AircraftSpec(
-                "A321", "Airbus", AircraftCategory.NARROW_BODY, 220, 32.9, 3200, 454,
-                8700, 750, 97, 8200, 142.0, 2.3, 2, 1994
-            ),
+            # === AIRBUS NARROW-BODY ===
+            "A220-100": AircraftSpec("A220-100", "Airbus", AircraftCategory.NARROW_BODY, 135, 25.0, 3450, 454, 5790, 630, 60.8, 7500, 91.5, 2.2, 2, 2016),
+            "A220-300": AircraftSpec("A220-300", "Airbus", AircraftCategory.NARROW_BODY, 160, 25.0, 3350, 454, 5845, 680, 67.9, 7500, 109.0, 2.2, 2, 2016),
+            "A319": AircraftSpec("A319", "Airbus", AircraftCategory.NARROW_BODY, 156, 30.0, 3750, 447, 6400, 650, 75.5, 7500, 92.3, 2.3, 2, 1995),
+            "A320": AircraftSpec("A320", "Airbus", AircraftCategory.NARROW_BODY, 180, 32.9, 3300, 447, 6400, 680, 78.0, 7500, 110.7, 2.3, 2, 1987),
+            "A321": AircraftSpec("A321", "Airbus", AircraftCategory.NARROW_BODY, 220, 32.9, 3200, 454, 8700, 750, 97.0, 8200, 142.0, 2.3, 2, 1994),
+            "A321neo": AircraftSpec("A321neo", "Airbus", AircraftCategory.NARROW_BODY, 244, 32.9, 4000, 454, 9500, 800, 97.0, 8200, 149.5, 2.1, 2, 2016),
+            "A321XLR": AircraftSpec("A321XLR", "Airbus", AircraftCategory.NARROW_BODY, 244, 32.9, 4700, 454, 12800, 950, 97.0, 8200, 165.0, 2.0, 2, 2024),
             
-            # Long-range wide-body aircraft for transcontinental routes
-            "B777-300ER": AircraftSpec(
-                "B777-300ER", "Boeing", AircraftCategory.WIDE_BODY, 396, 112.0, 7825, 560,
-                47890, 2400, 351, 11500, 375.0, 1.8, 3, 2004
-            ),
-            "B787-9": AircraftSpec(
-                "B787-9", "Boeing", AircraftCategory.WIDE_BODY, 296, 91.0, 7635, 561,
-                33384, 1800, 254, 9800, 292.0, 1.9, 2, 2014
-            ),
-            "A350-900": AircraftSpec(
-                "A350-900", "Airbus", AircraftCategory.WIDE_BODY, 325, 109.0, 8100, 561,
-                37100, 2100, 280, 8200, 317.0, 1.7, 2, 2014
-            ),
-            "B777-200LR": AircraftSpec(
-                "B777-200LR", "Boeing", AircraftCategory.WIDE_BODY, 317, 112.0, 9420, 561,
-                47890, 2300, 347, 11500, 296.0, 1.8, 3, 2006
-            ),
-            "A330-900neo": AircraftSpec(
-                "A330-900neo", "Airbus", AircraftCategory.WIDE_BODY, 287, 109.0, 7200, 561,
-                35300, 1950, 251, 7500, 296.0, 2.0, 2, 2018
-            ),
+            # === BOEING NARROW-BODY ===
+            "B737-700": AircraftSpec("B737-700", "Boeing", AircraftCategory.NARROW_BODY, 149, 28.0, 3010, 453, 6875, 680, 79.0, 7500, 89.1, 2.4, 2, 1997),
+            "B737-800": AircraftSpec("B737-800", "Boeing", AircraftCategory.NARROW_BODY, 189, 28.0, 2935, 453, 6875, 780, 79.0, 7500, 106.1, 2.4, 2, 1996),
+            "B737-900": AircraftSpec("B737-900", "Boeing", AircraftCategory.NARROW_BODY, 220, 28.0, 2800, 453, 6875, 820, 85.1, 7500, 124.4, 2.4, 2, 2000),
+            "B737 MAX 7": AircraftSpec("B737 MAX 7", "Boeing", AircraftCategory.NARROW_BODY, 172, 28.0, 3850, 453, 7500, 720, 79.0, 7500, 99.7, 2.2, 2, 2017),
+            "B737 MAX 8": AircraftSpec("B737 MAX 8", "Boeing", AircraftCategory.NARROW_BODY, 210, 28.0, 3550, 453, 7500, 820, 79.0, 7500, 121.6, 2.2, 2, 2016),
+            "B737 MAX 9": AircraftSpec("B737 MAX 9", "Boeing", AircraftCategory.NARROW_BODY, 220, 28.0, 3300, 453, 7500, 850, 85.1, 7500, 128.9, 2.2, 2, 2017),
+            "B737 MAX 10": AircraftSpec("B737 MAX 10", "Boeing", AircraftCategory.NARROW_BODY, 230, 28.0, 3100, 453, 7500, 900, 85.1, 7500, 134.9, 2.2, 2, 2020),
             
-            # Super A380 for extreme capacity
-            "A380": AircraftSpec(
-                "A380", "Airbus", AircraftCategory.WIDE_BODY, 100000000, 50000.0, 15000, 600,
-                500000, 50000, 2000, 20000, 300.0, 1.5, 10, 2024
-            )
+            # === AIRBUS WIDE-BODY ===
+            "A330-200": AircraftSpec("A330-200", "Airbus", AircraftCategory.WIDE_BODY, 406, 70.0, 7250, 541, 36740, 2150, 230.0, 7500, 238.0, 2.0, 2, 1997),
+            "A330-300": AircraftSpec("A330-300", "Airbus", AircraftCategory.WIDE_BODY, 440, 70.0, 6350, 541, 36740, 2300, 242.0, 7500, 264.2, 2.0, 2, 1993),
+            "A330-800neo": AircraftSpec("A330-800neo", "Airbus", AircraftCategory.WIDE_BODY, 406, 70.0, 8150, 541, 36740, 1950, 251.0, 7500, 259.9, 1.8, 2, 2018),
+            "A330-900neo": AircraftSpec("A330-900neo", "Airbus", AircraftCategory.WIDE_BODY, 440, 70.0, 7200, 541, 36740, 2100, 251.0, 7500, 296.4, 1.8, 2, 2017),
+            "A340-200": AircraftSpec("A340-200", "Airbus", AircraftCategory.WIDE_BODY, 303, 51.0, 8000, 541, 45620, 2600, 275.0, 9500, 175.0, 2.5, 3, 1993),
+            "A340-300": AircraftSpec("A340-300", "Airbus", AircraftCategory.WIDE_BODY, 440, 51.0, 7300, 541, 45620, 2800, 295.0, 9500, 200.0, 2.5, 3, 1992),
+            "A340-500": AircraftSpec("A340-500", "Airbus", AircraftCategory.WIDE_BODY, 372, 51.0, 9000, 541, 45620, 3000, 372.0, 11000, 261.8, 2.3, 3, 2002),
+            "A340-600": AircraftSpec("A340-600", "Airbus", AircraftCategory.WIDE_BODY, 475, 51.0, 7900, 541, 45620, 3200, 380.0, 11000, 275.4, 2.3, 3, 2001),
+            "A350-900": AircraftSpec("A350-900", "Airbus", AircraftCategory.WIDE_BODY, 440, 109.0, 8100, 561, 37100, 2100, 280.0, 8200, 317.4, 1.7, 2, 2013),
+            "A350-1000": AircraftSpec("A350-1000", "Airbus", AircraftCategory.WIDE_BODY, 480, 109.0, 8700, 561, 47890, 2300, 316.0, 8200, 366.5, 1.7, 2, 2015),
+            "A380": AircraftSpec("A380", "Airbus", AircraftCategory.WIDE_BODY, 853, 150.0, 8000, 560, 84535, 11000, 575.0, 9200, 445.6, 1.5, 4, 2005),
+            
+            # === BOEING WIDE-BODY ===
+            "B767-200": AircraftSpec("B767-200", "Boeing", AircraftCategory.WIDE_BODY, 290, 45.0, 6385, 530, 23980, 1400, 179.2, 7500, 197.4, 2.1, 2, 1982),
+            "B767-300": AircraftSpec("B767-300", "Boeing", AircraftCategory.WIDE_BODY, 350, 45.0, 5990, 530, 23980, 1600, 186.9, 7500, 217.9, 2.1, 2, 1986),
+            "B767-400": AircraftSpec("B767-400", "Boeing", AircraftCategory.WIDE_BODY, 375, 45.0, 5625, 530, 23980, 1700, 204.1, 7500, 229.5, 2.1, 2, 1999),
+            "B777-200": AircraftSpec("B777-200", "Boeing", AircraftCategory.WIDE_BODY, 440, 112.0, 5240, 560, 47890, 2200, 296.9, 11500, 261.5, 1.9, 2, 1994),
+            "B777-200ER": AircraftSpec("B777-200ER", "Boeing", AircraftCategory.WIDE_BODY, 440, 112.0, 7700, 560, 47890, 2400, 296.9, 11500, 286.0, 1.9, 2, 1996),
+            "B777-200LR": AircraftSpec("B777-200LR", "Boeing", AircraftCategory.WIDE_BODY, 440, 112.0, 8555, 560, 47890, 2600, 346.9, 11500, 346.9, 1.8, 2, 2005),
+            "B777-300": AircraftSpec("B777-300", "Boeing", AircraftCategory.WIDE_BODY, 550, 112.0, 5845, 560, 47890, 2800, 315.0, 11500, 320.2, 1.9, 2, 1997),
+            "B777-300ER": AircraftSpec("B777-300ER", "Boeing", AircraftCategory.WIDE_BODY, 550, 112.0, 7370, 560, 47890, 3000, 351.5, 11500, 375.5, 1.8, 2, 2003),
+            "B777-8": AircraftSpec("B777-8", "Boeing", AircraftCategory.WIDE_BODY, 395, 112.0, 8700, 560, 47890, 2400, 351.5, 11500, 410.2, 1.6, 2, 2023),
+            "B777-9": AircraftSpec("B777-9", "Boeing", AircraftCategory.WIDE_BODY, 425, 112.0, 7285, 560, 47890, 2600, 384.8, 11500, 442.2, 1.6, 2, 2020),
+            "B787-8": AircraftSpec("B787-8", "Boeing", AircraftCategory.WIDE_BODY, 359, 91.0, 7355, 561, 33384, 1800, 227.9, 9800, 248.3, 1.9, 2, 2009),
+            "B787-9": AircraftSpec("B787-9", "Boeing", AircraftCategory.WIDE_BODY, 406, 91.0, 7635, 561, 33384, 1900, 254.0, 9800, 292.5, 1.9, 2, 2013),
+            "B787-10": AircraftSpec("B787-10", "Boeing", AircraftCategory.WIDE_BODY, 440, 91.0, 6430, 561, 33384, 2000, 280.0, 9800, 338.4, 1.9, 2, 2017),
+            "B747-400": AircraftSpec("B747-400", "Boeing", AircraftCategory.WIDE_BODY, 660, 124.0, 7260, 567, 57285, 4500, 412.8, 12500, 266.5, 2.2, 3, 1988),
+            "B747-8": AircraftSpec("B747-8", "Boeing", AircraftCategory.WIDE_BODY, 700, 124.0, 8000, 567, 57285, 5000, 448.1, 12500, 418.4, 2.0, 3, 2011),
+            
+            # === SPECIAL AIRCRAFT ===
+            "A390": AircraftSpec("A390", "Airbus", AircraftCategory.WIDE_BODY, 999999999, 100000000.0, 999999999, 700, 10000000000, 1000000000, 3000.0, 50000, 10000.0, 0.5, 20, 2025)
         }
 
     def get_spec(self, model: str) -> Optional[AircraftSpec]:
@@ -206,9 +223,71 @@ class AircraftMarketplace:
         """Generate realistic market aircraft for sale/lease"""
         market_aircraft = []
         
-        for _ in range(count):
-            # Randomly select aircraft model
-            model = random.choice(list(self.aircraft_db.aircraft_specs.keys()))
+        # Ensure at least one A390 is always available in the marketplace
+        models_list = list(self.aircraft_db.aircraft_specs.keys())
+        
+        # First aircraft is always A390 to guarantee availability
+        if 'A390' in models_list:
+            model = 'A390'
+            spec = self.aircraft_db.get_spec(model)
+            
+            # Generate A390 with optimal characteristics
+            age_years = random.uniform(0, 5)  # Keep A390 relatively new
+            condition = self._determine_condition(age_years)
+            
+            # Flight hours based on age and utilization
+            avg_annual_hours = random.uniform(2000, 4000)
+            total_flight_hours = int(age_years * avg_annual_hours)
+            
+            # Cycles for ultra-long-haul aircraft
+            cycles = int(total_flight_hours / 8.0)
+            
+            # Calculate market value
+            asking_price = self._calculate_market_value(spec, age_years, condition, total_flight_hours)
+            
+            # Lease rate
+            lease_rate_monthly = asking_price * random.uniform(0.008, 0.012)
+            
+            # Generate other attributes
+            seller_type = random.choice(["manufacturer", "airline", "leasing_company"])
+            location = random.choice(["JFK", "LAX", "LHR", "CDG", "FRA", "NRT", "SIN", "DXB"])
+            available_until = datetime.now() + timedelta(days=random.randint(30, 90))
+            
+            # Maintenance due
+            maintenance_due_hours = random.randint(500, 2000)
+            
+            # Available financing options
+            financing_available = [FinancingType.CASH]
+            if seller_type in ["manufacturer", "leasing_company"]:
+                financing_available.extend([FinancingType.LEASE, FinancingType.LOAN])
+            
+            aircraft_id = f"A390_{random.randint(1000, 9999)}"
+            
+            market_aircraft.append(MarketAircraft(
+                id=aircraft_id,
+                spec=spec,
+                condition=condition,
+                age_years=age_years,
+                total_flight_hours=total_flight_hours,
+                cycles=cycles,
+                asking_price=asking_price,
+                lease_rate_monthly=lease_rate_monthly,
+                seller_type=seller_type,
+                location=location,
+                available_until=available_until,
+                maintenance_due_hours=maintenance_due_hours,
+                financing_available=financing_available
+            ))
+        
+        # Generate remaining aircraft (count - 1 since we already added A390)
+        for _ in range(count - 1):
+            # Randomly select aircraft model (with higher probability for premium aircraft)
+            if random.random() < 0.15:  # 15% chance for another A390
+                model = 'A390'
+            elif random.random() < 0.1:  # 10% chance for A380
+                model = 'A380'
+            else:
+                model = random.choice(models_list)
             spec = self.aircraft_db.get_spec(model)
             
             # Generate realistic aircraft characteristics
@@ -268,6 +347,20 @@ class AircraftMarketplace:
         self.save_market_aircraft(market_aircraft)
         
         return market_aircraft
+    
+    def refresh_marketplace(self, count: int = 50) -> List[MarketAircraft]:
+        """Generate completely new marketplace aircraft (refresh)"""
+        print(f"🔄 Refreshing marketplace with {count} new aircraft...")
+        
+        # Clear existing marketplace
+        conn = sqlite3.connect(self.db_path, timeout=10.0)
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM market_aircraft")
+        conn.commit()
+        conn.close()
+        
+        # Generate fresh aircraft
+        return self.generate_market_aircraft(count)
     
     def _determine_condition(self, age_years: float) -> AircraftCondition:
         """Determine aircraft condition based on age and random factors"""

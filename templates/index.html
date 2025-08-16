@@ -88,11 +88,23 @@
                 <button id="toggle-sidebar" class="btn btn-secondary" title="Toggle Panel">
                     <i class="fas fa-bars"></i>
                 </button>
+                <button onclick="startTutorial()" class="btn btn-info" title="Show Tutorial">
+                    <i class="fas fa-question-circle"></i>
+                </button>
+                <button onclick="if(confirm('⚠️ WARNING: This will COMPLETELY RESET your game!\\n\\n• All aircraft will be removed\\n• All financial progress will be lost\\n• Database will be reinitialized\\n• Game will restart like first time\\n\\nAre you absolutely sure you want to continue?')) { if(window.tracker) { window.tracker.resetGame(); } }" class="btn btn-danger" title="Reset Game">
+                    <i class="fas fa-redo"></i>
+                </button>
             </div>
             
             <div class="control-group">
                 <button id="help-tutorial" class="btn btn-secondary" title="Help Tutorial">
                     <i class="fas fa-question-circle"></i>
+                </button>
+            </div>
+            
+            <div class="control-group help-corner">
+                <button id="help-instructions" class="btn btn-info" title="Game Instructions" onclick="showGameInstructions()">
+                    <i class="fas fa-question"></i>
                 </button>
             </div>
             
@@ -139,7 +151,7 @@
             </div>
             
             <div class="control-group">
-                <button id="reset-game" class="btn btn-warning" title="Reset Game (Start Fresh)" onclick="return confirm('⚠️ WARNING: This will COMPLETELY RESET your game!\n\n• All aircraft will be removed\n• All financial progress will be lost\n• Database will be reinitialized\n• Game will restart like first time\n\nAre you absolutely sure you want to continue?')">
+                <button id="reset-game" class="btn btn-warning" title="Reset Game (Start Fresh)" onclick="if(confirm('⚠️ WARNING: This will COMPLETELY RESET your game!\\n\\n• All aircraft will be removed\\n• All financial progress will be lost\\n• Database will be reinitialized\\n• Game will restart like first time\\n\\nAre you absolutely sure you want to continue?')) { if(window.tracker) { window.tracker.resetGame(); } }">
                     <i class="fas fa-redo"></i>
                 </button>
             </div>
@@ -299,6 +311,23 @@
             <!-- Sidebar -->
             <div id="sidebar" class="sidebar">
                 <div class="sidebar-content">
+                    <!-- Employee Scroll Navigation in Main Sidebar -->
+                    <button class="employee-scroll-btn employee-scroll-up" id="employee-scroll-up">
+                        <i class="fas fa-chevron-up"></i>
+                    </button>
+                    <button class="employee-scroll-btn employee-scroll-down" id="employee-scroll-down">
+                        <i class="fas fa-chevron-down"></i>
+                    </button>
+                    
+                    <!-- Airline Name Panel -->
+                    <div class="airline-name-panel">
+                        <div class="airline-name-display" onclick="editAirlineName()">
+                            <i class="fas fa-plane-departure"></i>
+                            <span id="airline-name-text">Your Airline</span>
+                            <i class="fas fa-edit edit-icon"></i>
+                        </div>
+                    </div>
+
                     <!-- Flight Statistics -->
                     <div class="stats-panel">
                         <h3><i class="fas fa-chart-line"></i> Live Statistics</h3>
@@ -324,7 +353,17 @@
 
                     <!-- Management Tabs -->
                     <div class="tabs-container">
-                        <div class="tabs">
+                        <div class="tabs-nav-arrows left" id="tabs-nav-left" style="display: none;">
+                            <button class="tabs-nav-arrow" id="tabs-scroll-left">
+                                <i class="fas fa-chevron-left"></i>
+                            </button>
+                        </div>
+                        <div class="tabs-nav-arrows right" id="tabs-nav-right" style="display: none;">
+                            <button class="tabs-nav-arrow" id="tabs-scroll-right">
+                                <i class="fas fa-chevron-right"></i>
+                            </button>
+                        </div>
+                        <div class="tabs" id="tabs-container">
                             <button class="tab-button active" data-tab="flights">
                                 <i class="fas fa-plane"></i> Flights
                             </button>
@@ -339,6 +378,15 @@
                             </button>
                             <button class="tab-button" data-tab="fleet">
                                 <i class="fas fa-list"></i> Fleet
+                            </button>
+                            <button class="tab-button" data-tab="banking">
+                                <i class="fas fa-university"></i> Bank
+                            </button>
+                            <button class="tab-button" data-tab="newmarket">
+                                <i class="fas fa-store"></i> New Market
+                            </button>
+                            <button class="tab-button" data-tab="employees">
+                                <i class="fas fa-users"></i> Employees
                             </button>
                         </div>
 
@@ -375,14 +423,81 @@
                             <h4><i class="fas fa-shopping-cart"></i> Aircraft Marketplace</h4>
                             
                             <div class="marketplace-controls">
-                                <button id="load-marketplace" class="btn btn-primary">
-                                    <i class="fas fa-sync"></i> Load Aircraft
+                                <button id="load-marketplace" class="btn btn-primary" onclick="loadMarketplace(true)">
+                                    <i class="fas fa-sync"></i> Refresh
                                 </button>
+                                
+                                <button id="apply-filters" class="btn btn-secondary" onclick="loadMarketplace(false)" style="margin-left: 10px;">
+                                    <i class="fas fa-filter"></i> Apply Filters
+                                </button>
+                                
+                                <button id="clear-filters" class="btn btn-outline-secondary" onclick="clearMarketplaceFilters()" style="margin-left: 5px;">
+                                    <i class="fas fa-times"></i> Clear
+                                </button>
+                            </div>
+                            
+                            <!-- Filter Controls -->
+                            <div class="marketplace-filters" style="margin-bottom: 20px; padding: 15px; background: #f8f9fa; border-radius: 8px; border: 1px solid #dee2e6;">
+                                <h6><i class="fas fa-filter"></i> Filters</h6>
+                                
+                                <div class="row" style="margin-bottom: 10px;">
+                                    <!-- Price Filters -->
+                                    <div class="col-md-3">
+                                        <label for="filter-min-price" style="font-weight: bold; color: #333;">Min Price ($M)</label>
+                                        <input type="number" id="filter-min-price" class="form-control" placeholder="e.g. 50" min="0" step="1">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="filter-max-price" style="font-weight: bold; color: #333;">Max Price ($M)</label>
+                                        <input type="number" id="filter-max-price" class="form-control" placeholder="e.g. 500" min="0" step="1">
+                                    </div>
+                                    
+                                    <!-- Age Filters -->
+                                    <div class="col-md-3">
+                                        <label for="filter-min-age" style="font-weight: bold; color: #333;">Min Age (years)</label>
+                                        <input type="number" id="filter-min-age" class="form-control" placeholder="e.g. 0" min="0" max="50">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="filter-max-age" style="font-weight: bold; color: #333;">Max Age (years)</label>
+                                        <input type="number" id="filter-max-age" class="form-control" placeholder="e.g. 20" min="0" max="50">
+                                    </div>
+                                </div>
+                                
+                                <div class="row" style="margin-bottom: 10px;">
+                                    <!-- Range Filters -->
+                                    <div class="col-md-3">
+                                        <label for="filter-min-range" style="font-weight: bold; color: #333;">Min Range (nm)</label>
+                                        <input type="number" id="filter-min-range" class="form-control" placeholder="e.g. 3000" min="0" step="100">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="filter-max-range" style="font-weight: bold; color: #333;">Max Range (nm)</label>
+                                        <input type="number" id="filter-max-range" class="form-control" placeholder="e.g. 8000" min="0" step="100">
+                                    </div>
+                                    
+                                    <!-- Manufacturer Filter -->
+                                    <div class="col-md-3">
+                                        <label for="filter-manufacturer" style="font-weight: bold; color: #333;">Manufacturer</label>
+                                        <select id="filter-manufacturer" class="form-control">
+                                            <option value="">All Manufacturers</option>
+                                            <option value="airbus">Airbus</option>
+                                            <option value="boeing">Boeing</option>
+                                        </select>
+                                    </div>
+                                    
+                                    <!-- Aircraft Type Filter -->
+                                    <div class="col-md-3">
+                                        <label for="filter-aircraft-type" style="font-weight: bold; color: #333;">Aircraft Type</label>
+                                        <select id="filter-aircraft-type" class="form-control">
+                                            <option value="">All Types</option>
+                                            <option value="narrow">Narrow Body (&lt;250 seats)</option>
+                                            <option value="wide">Wide Body (≥250 seats)</option>
+                                        </select>
+                                    </div>
+                                </div>
                             </div>
                             
                             <!-- Marketplace List -->
                             <div id="marketplace-list" class="marketplace-list">
-                                <div class="no-data">Click "Load Aircraft" to see available aircraft</div>
+                                <div class="no-data">Click "Refresh" to see available aircraft</div>
                             </div>
                         </div>
 
@@ -539,6 +654,260 @@
                             <!-- Fleet List -->
                             <div id="fleet-list" class="enhanced-fleet-list">
                                 <div class="no-data">Loading enhanced fleet...</div>
+                            </div>
+                        </div>
+
+                        <!-- Banking Tab -->
+                        <div id="banking-tab" class="tab-content">
+                            <div class="tab-header">
+                                <h4><i class="fas fa-university"></i> Banking System</h4>
+                                <button class="btn btn-warning btn-instructions" onclick="showBankingInstructions()">
+                                    <i class="fas fa-question-circle"></i> Instructions
+                                </button>
+                            </div>
+                            
+                            <!-- Quick Actions -->
+                            <div class="banking-actions">
+                                <button class="btn btn-primary" onclick="createBankAccount()">
+                                    <i class="fas fa-plus"></i> Create Account
+                                </button>
+                                <button class="btn btn-success" onclick="applyForLoan()">
+                                    <i class="fas fa-hand-holding-usd"></i> Apply for Loan
+                                </button>
+                                <button class="btn btn-info" onclick="loadBankingData()">
+                                    <i class="fas fa-sync"></i> Refresh
+                                </button>
+                            </div>
+
+                            <!-- Banking Summary -->
+                            <div class="banking-summary">
+                                <div class="bank-stats">
+                                    <div class="stat-card">
+                                        <i class="fas fa-piggy-bank"></i>
+                                        <div>
+                                            <span class="stat-label">Total Savings</span>
+                                            <span class="stat-value" id="total-savings">$0</span>
+                                        </div>
+                                    </div>
+                                    <div class="stat-card">
+                                        <i class="fas fa-money-bill-wave"></i>
+                                        <div>
+                                            <span class="stat-label">Active Loans</span>
+                                            <span class="stat-value" id="active-loans">0</span>
+                                        </div>
+                                    </div>
+                                    <div class="stat-card">
+                                        <i class="fas fa-percent"></i>
+                                        <div>
+                                            <span class="stat-label">Avg Interest</span>
+                                            <span class="stat-value" id="avg-interest">0%</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Bank Accounts -->
+                            <div class="bank-section">
+                                <h5><i class="fas fa-university"></i> Bank Accounts</h5>
+                                <div id="bank-accounts-list" class="accounts-list">
+                                    <div class="no-data">No bank accounts yet</div>
+                                </div>
+                            </div>
+
+                            <!-- Loans -->
+                            <div class="bank-section">
+                                <h5><i class="fas fa-file-contract"></i> Loans</h5>
+                                <div id="loans-list" class="loans-list">
+                                    <div class="no-data">No loans yet</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- New Market Tab -->
+                        <div id="newmarket-tab" class="tab-content">
+                            <div class="tab-header">
+                                <h4><i class="fas fa-store"></i> New Aircraft Market</h4>
+                                <button class="btn btn-warning btn-instructions" onclick="showMarketInstructions()">
+                                    <i class="fas fa-question-circle"></i> Instructions
+                                </button>
+                            </div>
+                            
+                            <!-- Market Filters -->
+                            <div class="market-filters">
+                                <div class="filter-group">
+                                    <label for="manufacturer-filter">Manufacturer:</label>
+                                    <select id="manufacturer-filter" onchange="applyFilters()">
+                                        <option value="">All Manufacturers</option>
+                                        <option value="Airbus">Airbus</option>
+                                        <option value="Boeing">Boeing</option>
+                                    </select>
+                                </div>
+                                <div class="filter-group">
+                                    <label for="category-filter">Aircraft Model:</label>
+                                    <select id="category-filter" onchange="applyFilters()">
+                                        <option value="">All Models</option>
+                                        <option value="A220-100">A220-100</option>
+                                        <option value="A220-300">A220-300</option>
+                                        <option value="A319">A319</option>
+                                        <option value="A320">A320</option>
+                                        <option value="A321">A321</option>
+                                        <option value="A330-200">A330-200</option>
+                                        <option value="A330-300">A330-300</option>
+                                        <option value="A330-900neo">A330-900neo</option>
+                                        <option value="A340-300">A340-300</option>
+                                        <option value="A340-600">A340-600</option>
+                                        <option value="A350-900">A350-900</option>
+                                        <option value="A350-1000">A350-1000</option>
+                                        <option value="A380">A380</option>
+                                        <option value="A390">A390</option>
+                                        <option value="B737-800">B737-800</option>
+                                        <option value="B737-900">B737-900</option>
+                                        <option value="B737 MAX 8">B737 MAX 8</option>
+                                        <option value="B737 MAX 9">B737 MAX 9</option>
+                                        <option value="B747-400">B747-400</option>
+                                        <option value="B747-8">B747-8</option>
+                                        <option value="B767-300ER">B767-300ER</option>
+                                        <option value="B777-200">B777-200</option>
+                                        <option value="B777-200LR">B777-200LR</option>
+                                        <option value="B777-300ER">B777-300ER</option>
+                                        <option value="B777-8">B777-8</option>
+                                        <option value="B777-9">B777-9</option>
+                                        <option value="B787-8">B787-8</option>
+                                        <option value="B787-9">B787-9</option>
+                                        <option value="B787-10">B787-10</option>
+                                    </select>
+                                </div>
+                                <div class="filter-group">
+                                    <label for="price-filter">Max Price:</label>
+                                    <select id="price-filter" onchange="applyFilters()">
+                                        <option value="">Any Price</option>
+                                        <option value="100">Under $100M</option>
+                                        <option value="200">Under $200M</option>
+                                        <option value="300">Under $300M</option>
+                                        <option value="500">Under $500M</option>
+                                        <option value="1000">Under $1B</option>
+                                    </select>
+                                </div>
+                                <div class="filter-group">
+                                    <label for="age-filter">Max Age:</label>
+                                    <select id="age-filter" onchange="applyFilters()">
+                                        <option value="">Any Age</option>
+                                        <option value="5">Under 5 years</option>
+                                        <option value="10">Under 10 years</option>
+                                        <option value="15">Under 15 years</option>
+                                        <option value="20">Under 20 years</option>
+                                        <option value="25">Under 25 years</option>
+                                        <option value="30">Under 30 years</option>
+                                    </select>
+                                </div>
+                                <div class="filter-group">
+                                    <button class="btn btn-secondary" onclick="clearAllMarketFilters()">
+                                        <i class="fas fa-eraser"></i> Clear Filters
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Market Actions -->
+                            <div class="market-actions">
+                                <button class="btn btn-info" onclick="loadAllAircraft()">
+                                    <i class="fas fa-sync"></i> Load All Aircraft
+                                </button>
+                                <button class="btn btn-success" onclick="showPurchaseOptions()">
+                                    <i class="fas fa-shopping-cart"></i> Purchase Aircraft
+                                </button>
+                                <button class="btn btn-primary" onclick="compareAircraft()">
+                                    <i class="fas fa-balance-scale"></i> Compare Aircraft
+                                </button>
+                            </div>
+
+                            <!-- Aircraft Market Grid -->
+                            <div class="aircraft-market-grid" id="aircraft-market-grid">
+                                <div class="loading-message">
+                                    <i class="fas fa-plane"></i>
+                                    <p>Click "Load All Aircraft" to see available aircraft</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Employees Tab -->
+                        <div id="employees-tab" class="tab-content">
+                            <div class="tab-header">
+                                <h4><i class="fas fa-users"></i> Employee Management</h4>
+                                <button class="btn btn-info btn-instructions" onclick="showEmployeeInstructions()">
+                                    <i class="fas fa-question-circle"></i> Instructions
+                                </button>
+                            </div>
+
+                            <!-- Employee Statistics -->
+                            <div class="employee-stats-grid">
+                                <div class="stat-card">
+                                    <div class="stat-header">
+                                        <i class="fas fa-users"></i>
+                                        <span>Total Employees</span>
+                                    </div>
+                                    <div class="stat-value" id="total-employees">0</div>
+                                </div>
+                                <div class="stat-card">
+                                    <div class="stat-header">
+                                        <i class="fas fa-dollar-sign"></i>
+                                        <span>Monthly Payroll</span>
+                                    </div>
+                                    <div class="stat-value" id="monthly-payroll">$0</div>
+                                </div>
+                                <div class="stat-card">
+                                    <div class="stat-header">
+                                        <i class="fas fa-smile"></i>
+                                        <span>Avg Satisfaction</span>
+                                    </div>
+                                    <div class="stat-value" id="avg-satisfaction">0%</div>
+                                </div>
+                                <div class="stat-card">
+                                    <div class="stat-header">
+                                        <i class="fas fa-chart-line"></i>
+                                        <span>Avg Productivity</span>
+                                    </div>
+                                    <div class="stat-value" id="avg-productivity">0%</div>
+                                </div>
+                            </div>
+
+                            <!-- Employee Actions -->
+                            <div class="employee-actions">
+                                <button class="btn btn-success" onclick="showHireDialog()">
+                                    <i class="fas fa-user-plus"></i> Hire Employee
+                                </button>
+                                <button class="btn btn-primary" onclick="payAllSalaries()">
+                                    <i class="fas fa-money-check-alt"></i> Pay Monthly Salaries
+                                </button>
+                                <button class="btn btn-secondary" onclick="showCrewRequirements()">
+                                    <i class="fas fa-users-cog"></i> Crew Requirements
+                                </button>
+                                <div class="auto-management-switch" style="margin-left: 10px; display: inline-flex; align-items: center; gap: 10px;">
+                                    <span style="color: #fff; font-weight: 500;">
+                                        <i class="fas fa-cogs"></i> Auto-Management ($20,000/month)
+                                    </span>
+                                    <label class="switch">
+                                        <input type="checkbox" id="autoManagementToggle" onchange="toggleManagementService()">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <button class="btn btn-warning" onclick="loadEmployeeData()">
+                                    <i class="fas fa-sync"></i> Refresh
+                                </button>
+                            </div>
+
+                            <!-- Employee List -->
+                            <div class="employee-list-container">
+                                <div class="employee-list" id="employee-list">
+                                    <div class="loading-message">
+                                        <i class="fas fa-users"></i>
+                                        <p>Click "Refresh" to load employee data</p>
+                                    </div>
+                                </div>
+                                
+                                <!-- Scroll Indicator -->
+                                <div class="employee-scroll-indicator" id="employee-scroll-indicator">
+                                    <div class="employee-scroll-thumb" id="employee-scroll-thumb"></div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1141,6 +1510,8 @@
     <!-- Our application scripts -->
     <script src="{{ url_for('static', filename='js/flight_simulator_tutorial.js') }}"></script>
     <script src="{{ url_for('static', filename='js/enhanced_aircraft_management.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/banking_and_market.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/employee_management.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

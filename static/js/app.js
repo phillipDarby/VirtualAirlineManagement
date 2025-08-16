@@ -308,15 +308,39 @@ class AircraftTracker {
             });
         });
 
-        // Marketplace
-        const loadMarketplaceBtn = document.getElementById('load-marketplace');
-        if (loadMarketplaceBtn) {
-            loadMarketplaceBtn.addEventListener('click', () => {
-                console.log('🛒 Load Marketplace button clicked');
-                this.loadMarketplace();
-            });
-        } else {
-            console.error('❌ Load Marketplace button not found in DOM');
+        // Marketplace - with retry mechanism
+        const setupMarketplaceButton = () => {
+            const loadMarketplaceBtn = document.getElementById('load-marketplace');
+            if (loadMarketplaceBtn) {
+                console.log('✅ Marketplace button found, setting up event listener');
+                // Remove any existing listeners
+                loadMarketplaceBtn.replaceWith(loadMarketplaceBtn.cloneNode(true));
+                const newBtn = document.getElementById('load-marketplace');
+                newBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    console.log('🛒 Load Marketplace button clicked');
+                    newBtn.disabled = true;
+                    newBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
+                    this.loadMarketplace().finally(() => {
+                        newBtn.disabled = false;
+                        newBtn.innerHTML = '<i class="fas fa-sync"></i> Refresh';
+                    });
+                });
+                return true;
+            } else {
+                console.error('❌ Load Marketplace button not found in DOM');
+                return false;
+            }
+        };
+        
+        // Try setting up the button immediately
+        if (!setupMarketplaceButton()) {
+            // If button not found, retry after a short delay
+            setTimeout(() => {
+                console.log('🔄 Retrying marketplace button setup...');
+                setupMarketplaceButton();
+            }, 1000);
         }
 
         // AI Competition - removed completely
@@ -723,6 +747,14 @@ class AircraftTracker {
             console.log(`🛩️ Updating fleet count: ${fleetSize} aircraft (from economics.fleet_size: ${economics.fleet_size})`);
             fleetCountElement.textContent = `${fleetSize} aircraft`;
         }
+        
+        // Update employee count in the employees tab
+        const employeeCountElement = document.getElementById('total-employees');
+        if (employeeCountElement) {
+            const employeeCount = economics.employee_count || 0;
+            console.log(`👥 Updating employee count: ${employeeCount} employees (from economics.employee_count: ${economics.employee_count})`);
+            employeeCountElement.textContent = employeeCount;
+        }
 
         // Update economics tab financial metrics
         if (document.getElementById('monthly-revenue')) {
@@ -942,13 +974,92 @@ class AircraftTracker {
         }
     }
 
-    async loadMarketplace() {
+    async loadMarketplace(refresh = false) {
+        console.log(`🛒 loadMarketplace() function called ${refresh ? '(with refresh)' : ''}`);
+        const container = document.getElementById('marketplace-list');
+        
+        if (!container) {
+            console.error('❌ Marketplace list container not found');
+            return;
+        }
+        
+        // Show loading message
+        container.innerHTML = `<div class="loading-message"><i class="fas fa-spinner fa-spin"></i> ${refresh ? 'Generating new aircraft...' : 'Loading aircraft...'}</div>`;
+        
         try {
-            const aircraft = await this.fetchAPI('/api/marketplace');
+            // Build query parameters
+            const params = new URLSearchParams();
+            
+            if (refresh) {
+                params.append('refresh', 'true');
+            }
+            
+            // Get filter values from UI (if filter controls exist)
+            try {
+                const minPriceEl = document.getElementById('filter-min-price');
+                const maxPriceEl = document.getElementById('filter-max-price');
+                const minAgeEl = document.getElementById('filter-min-age');
+                const maxAgeEl = document.getElementById('filter-max-age');
+                const minRangeEl = document.getElementById('filter-min-range');
+                const maxRangeEl = document.getElementById('filter-max-range');
+                const manufacturerEl = document.getElementById('filter-manufacturer');
+                const aircraftTypeEl = document.getElementById('filter-aircraft-type');
+                
+                if (minPriceEl && minPriceEl.value) params.append('min_price', parseFloat(minPriceEl.value) * 1000000);
+                if (maxPriceEl && maxPriceEl.value) params.append('max_price', parseFloat(maxPriceEl.value) * 1000000);
+                if (minAgeEl && minAgeEl.value) params.append('min_age', minAgeEl.value);
+                if (maxAgeEl && maxAgeEl.value) params.append('max_age', maxAgeEl.value);
+                if (minRangeEl && minRangeEl.value) params.append('min_range', minRangeEl.value);
+                if (maxRangeEl && maxRangeEl.value) params.append('max_range', maxRangeEl.value);
+                if (manufacturerEl && manufacturerEl.value) params.append('manufacturer', manufacturerEl.value);
+                if (aircraftTypeEl && aircraftTypeEl.value) params.append('aircraft_type', aircraftTypeEl.value);
+            } catch (filterError) {
+                console.log('ℹ️ Filter controls not found or not ready, proceeding without filters');
+            }
+            
+            const url = `/api/marketplace${params.toString() ? '?' + params.toString() : ''}`;
+            console.log('📡 Fetching marketplace data from:', url);
+            
+            const aircraft = await this.fetchAPI(url);
             console.log('📊 Marketplace data received:', aircraft);
+            
+            if (!Array.isArray(aircraft)) {
+                throw new Error(`Expected array, got ${typeof aircraft}`);
+            }
+            
+            console.log(`✅ Found ${aircraft.length} aircraft in marketplace`);
             this.updateMarketplaceList(aircraft);
+            
+            // Show success message briefly
+            const refreshBtn = document.getElementById('load-marketplace');
+            if (refreshBtn) {
+                const originalText = refreshBtn.innerHTML;
+                refreshBtn.innerHTML = refresh ? '<i class="fas fa-check"></i> Refreshed!' : '<i class="fas fa-check"></i> Loaded!';
+                refreshBtn.classList.add('btn-success');
+                refreshBtn.classList.remove('btn-primary');
+                setTimeout(() => {
+                    refreshBtn.innerHTML = originalText;
+                    refreshBtn.classList.remove('btn-success');
+                    refreshBtn.classList.add('btn-primary');
+                }, 2000);
+            }
+            
         } catch (error) {
             console.error('❌ Error loading marketplace:', error);
+            console.error('Error details:', {
+                message: error.message,
+                stack: error.stack,
+                type: error.constructor.name
+            });
+            container.innerHTML = `
+                <div class="error-message">
+                    ❌ Error loading marketplace: ${error.message}<br>
+                    <small>Check browser console for details</small><br>
+                    <button onclick="tracker.loadMarketplace()" class="btn btn-primary" style="margin-top: 10px;">
+                        <i class="fas fa-redo"></i> Try Again
+                    </button>
+                </div>
+            `;
         }
     }
 
@@ -964,10 +1075,11 @@ class AircraftTracker {
             const aircraftId = plane.id || `aircraft_${index}_${Date.now()}`;
             console.log(`🛩️ Aircraft ${index}:`, plane);
             const isA380 = plane.model === 'A380';
-            const capacityText = isA380 ? `${(plane.capacity / 1000000).toFixed(0)}M` : (plane.capacity || 220).toLocaleString();
+            const isA390 = plane.model === 'A390';
+            const capacityText = isA380 ? `${(plane.capacity / 1000000).toFixed(0)}M` : (isA390 ? '1M' : (plane.capacity || 220).toLocaleString());
             return `
-            <div class="aircraft-item ${isA380 ? 'super-aircraft' : ''}">
-                <h5>${plane.model || 'A321'} ${isA380 ? '🌟' : ''}</h5>
+            <div class="aircraft-item ${isA380 ? 'super-aircraft' : ''} ${isA390 ? 'ultra-aircraft' : ''}">
+                <h5>${plane.model || 'A321'} ${isA380 ? '🌟' : ''} ${isA390 ? '🔥' : ''}</h5>
                 <p><strong>Capacity:</strong> ${capacityText} passengers</p>
                 <p><strong>Range:</strong> ${(plane.range || 3200).toLocaleString()} nm</p>
                 <p><strong>Age:</strong> ${(plane.age || 0).toFixed(1)} years</p>
@@ -4260,7 +4372,280 @@ let tracker;
 document.addEventListener('DOMContentLoaded', () => {
     console.log('🚀 Initializing Aircraft Tracker...');
     tracker = new AircraftTracker();
+    // Make tracker globally available after initialization
+    window.tracker = tracker;
+    
+    // Also add a global function for marketplace loading
+    window.loadMarketplace = (refresh = false) => {
+        if (tracker && tracker.loadMarketplace) {
+            console.log(`🌐 Global loadMarketplace function called ${refresh ? '(with refresh)' : ''}`);
+            tracker.loadMarketplace(refresh);
+        } else {
+            console.error('❌ Tracker not available for marketplace loading');
+        }
+    };
+    
+    // Global function to clear marketplace filters
+    window.clearMarketplaceFilters = () => {
+        console.log('🧹 Clearing marketplace filters');
+        
+        // Clear all filter inputs
+        const filterElements = [
+            'filter-min-price', 'filter-max-price',
+            'filter-min-age', 'filter-max-age', 
+            'filter-min-range', 'filter-max-range',
+            'filter-manufacturer', 'filter-aircraft-type'
+        ];
+        
+        filterElements.forEach(id => {
+            const element = document.getElementById(id);
+            if (element) {
+                element.value = '';
+            }
+        });
+        
+        // Reload marketplace without filters
+        if (tracker && tracker.loadMarketplace) {
+            tracker.loadMarketplace(false);
+        }
+    };
+    
+    // Load airline name on startup
+    loadAirlineName();
+    
+    // Initialize fleet navigation arrows
+    initializeFleetNavigation();
+    
+    // Initialize tab navigation arrows
+    initializeTabNavigation();
 });
 
-// Global functions for onclick handlers
-window.tracker = tracker;
+// ============ AIRLINE NAME FUNCTIONALITY ============
+async function loadAirlineName() {
+    try {
+        const response = await fetch('/api/airline_name');
+        const data = await response.json();
+        
+        if (data.success) {
+            document.getElementById('airline-name-text').textContent = data.airline_name;
+        }
+    } catch (error) {
+        console.error('Error loading airline name:', error);
+    }
+}
+
+async function editAirlineName() {
+    const currentName = document.getElementById('airline-name-text').textContent;
+    const newName = prompt('Enter your airline name:', currentName);
+    
+    if (newName && newName.trim() && newName.trim() !== currentName) {
+        try {
+            const response = await fetch('/api/airline_name', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ name: newName.trim() })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                document.getElementById('airline-name-text').textContent = data.airline_name;
+                alert(`✅ Airline name updated to "${data.airline_name}"`);
+            } else {
+                alert(`❌ Error: ${data.message}`);
+            }
+        } catch (error) {
+            console.error('Error updating airline name:', error);
+            alert('Error updating airline name. Please try again.');
+        }
+    }
+}
+
+// ============ FLEET NAVIGATION FUNCTIONALITY ============
+function initializeFleetNavigation() {
+    const fleetScrollUp = document.getElementById('fleet-scroll-up');
+    const fleetScrollDown = document.getElementById('fleet-scroll-down');
+    
+    if (fleetScrollUp && fleetScrollDown) {
+        fleetScrollUp.addEventListener('click', (e) => {
+            e.stopPropagation(); // Prevent tab switch
+            scrollFleetContent(-150);
+        });
+        
+        fleetScrollDown.addEventListener('click', (e) => {
+            e.stopPropagation(); // Prevent tab switch
+            scrollFleetContent(150);
+        });
+        
+        // Update arrow states when fleet tab content changes
+        updateFleetNavigationState();
+    }
+}
+
+function scrollFleetContent(deltaY) {
+    const fleetContent = document.querySelector('#fleet .enhanced-aircraft-list, #fleet .fleet-list');
+    
+    if (fleetContent) {
+        fleetContent.scrollBy({ top: deltaY, behavior: 'smooth' });
+        setTimeout(updateFleetNavigationState, 100);
+    }
+}
+
+function updateFleetNavigationState() {
+    const fleetContent = document.querySelector('#fleet .enhanced-aircraft-list, #fleet .fleet-list');
+    const scrollUpBtn = document.getElementById('fleet-scroll-up');
+    const scrollDownBtn = document.getElementById('fleet-scroll-down');
+    
+    if (fleetContent && scrollUpBtn && scrollDownBtn) {
+        const hasScroll = fleetContent.scrollHeight > fleetContent.clientHeight;
+        const scrollTop = fleetContent.scrollTop;
+        const scrollHeight = fleetContent.scrollHeight - fleetContent.clientHeight;
+        
+        if (hasScroll) {
+            scrollUpBtn.disabled = scrollTop <= 0;
+            scrollDownBtn.disabled = scrollTop >= scrollHeight;
+            scrollUpBtn.style.opacity = scrollTop <= 0 ? '0.5' : '1';
+            scrollDownBtn.style.opacity = scrollTop >= scrollHeight ? '0.5' : '1';
+        } else {
+            scrollUpBtn.disabled = true;
+            scrollDownBtn.disabled = true;
+            scrollUpBtn.style.opacity = '0.5';
+            scrollDownBtn.style.opacity = '0.5';
+        }
+    }
+}
+
+// ============ TAB NAVIGATION FUNCTIONALITY ============
+function initializeTabNavigation() {
+    const tabsContainer = document.getElementById('tabs-container');
+    const scrollLeftBtn = document.getElementById('tabs-scroll-left');
+    const scrollRightBtn = document.getElementById('tabs-scroll-right');
+    const leftArrows = document.getElementById('tabs-nav-left');
+    const rightArrows = document.getElementById('tabs-nav-right');
+    
+    if (tabsContainer && scrollLeftBtn && scrollRightBtn) {
+        scrollLeftBtn.addEventListener('click', () => {
+            tabsContainer.scrollBy({ left: -120, behavior: 'smooth' });
+            setTimeout(updateTabNavigationState, 200);
+        });
+        
+        scrollRightBtn.addEventListener('click', () => {
+            tabsContainer.scrollBy({ left: 120, behavior: 'smooth' });
+            setTimeout(updateTabNavigationState, 200);
+        });
+        
+        // Listen for scroll events to update arrow states
+        tabsContainer.addEventListener('scroll', updateTabNavigationState);
+        
+        // Check if arrows are needed on resize
+        window.addEventListener('resize', updateTabNavigationState);
+        
+        // Initial check
+        setTimeout(updateTabNavigationState, 100);
+    }
+}
+
+function updateTabNavigationState() {
+    const tabsContainer = document.getElementById('tabs-container');
+    const leftArrows = document.getElementById('tabs-nav-left');
+    const rightArrows = document.getElementById('tabs-nav-right');
+    const scrollLeftBtn = document.getElementById('tabs-scroll-left');
+    const scrollRightBtn = document.getElementById('tabs-scroll-right');
+    
+    if (tabsContainer && leftArrows && rightArrows && scrollLeftBtn && scrollRightBtn) {
+        const hasScroll = tabsContainer.scrollWidth > tabsContainer.clientWidth;
+        const scrollLeft = tabsContainer.scrollLeft;
+        const maxScrollLeft = tabsContainer.scrollWidth - tabsContainer.clientWidth;
+        
+        if (hasScroll) {
+            leftArrows.style.display = 'flex';
+            rightArrows.style.display = 'flex';
+            
+            // Update button states
+            scrollLeftBtn.disabled = scrollLeft <= 0;
+            scrollRightBtn.disabled = scrollLeft >= maxScrollLeft;
+            
+            // Update opacity
+            scrollLeftBtn.style.opacity = scrollLeft <= 0 ? '0.5' : '1';
+            scrollRightBtn.style.opacity = scrollLeft >= maxScrollLeft ? '0.5' : '1';
+        } else {
+            leftArrows.style.display = 'none';
+            rightArrows.style.display = 'none';
+        }
+    }
+}
+
+// ============ GAME INSTRUCTIONS FUNCTIONALITY ============
+function showGameInstructions() {
+    alert(`✈️ VIRTUAL AIRLINE MANAGEMENT - GAME INSTRUCTIONS ✈️
+
+🎯 OBJECTIVE:
+Build and manage a global airline empire starting with $100B capital. Purchase aircraft, hire crew, and operate profitable routes across 66 airports worldwide.
+
+🛫 GETTING STARTED:
+1. Visit the MARKET tab to purchase your first aircraft
+2. Go to EMPLOYEES tab and enable Auto-Management ($20,000/month)
+3. Auto-Management will request approval to hire required crew
+4. Navigate to FLEET tab and create flights between airports
+5. Monitor your finances in the ECONOMICS tab
+
+✈️ AIRCRAFT-SPECIFIC CREW SYSTEM:
+• Each aircraft type requires SPECIFIC certified crew
+• A320 needs A320 Family Pilots & Cabin Crew
+• A380 needs A380 Pilots & Cabin Crew (highest training costs)
+• B777 needs B777 Family Pilots & Ground Crew
+• Different aircraft = Different crew requirements & costs
+
+🤖 HR APPROVAL SYSTEM:
+• Auto-Management analyzes your fleet and requests permission to hire
+• Each request shows: Position, Justification, Costs, Fleet Analysis
+• You approve or reject each hiring decision
+• Click OK to hire, Cancel to reject
+
+💰 FINANCIAL MANAGEMENT:
+• Monitor cash flow and aircraft profitability
+• Larger aircraft = Higher crew costs + More revenue potential
+• Consider training costs when diversifying fleet
+• Type-rating training ranges from $20K-$75K per pilot
+
+🗺️ FLIGHT OPERATIONS:
+• Create flights manually in the FLEET tab
+• Choose routes based on aircraft range and capacity
+• Monitor flight progress on the real-time map
+• Different viewing modes: 2D, 3D, Globe, Flight Simulator
+
+📊 CREW REQUIREMENTS BY AIRCRAFT:
+• Regional (CRJ, ERJ): 2+1 Pilots, 1-2 Cabin, 2 Ground
+• Narrow Body (A320, B737): 2+1 Pilots, 3-5 Cabin, 3-4 Ground  
+• Wide Body (B777, A350): 3+2 Pilots, 7-12 Cabin, 5-7 Ground
+• Super Jumbo (A380): 4+3 Pilots, 16 Cabin, 8 Ground
+
+🎮 CONTROLS:
+• ⚡ Time Speed: Accelerate game time (up to 10,000x)
+• 🗺️ Map Styles: Streets, Satellite, 3D Terrain, Globe
+• ✈️ Flight Simulator: Full Cesium integration with WASD controls
+• 📊 Crew Requirements: Detailed breakdown of staff needs
+
+💡 STRATEGIC TIPS:
+• Start with narrow-body aircraft (A320, B737) for lower crew costs
+• Enable Auto-Management early for efficient crew hiring
+• Diversify routes but consider pilot training costs
+• Monitor the "Crew Requirements" button for staffing analysis
+• Super-jumbo aircraft (A380, B747) require elite crews and high costs
+
+🎯 SUCCESS METRICS:
+• Build a profitable airline with positive cash flow
+• Expand to multiple aircraft types and international routes  
+• Manage crew costs effectively while maintaining operations
+• Achieve airline tycoon status with a global fleet
+
+Good luck building your aviation empire! 🌍✈️`);
+}
+
+// Make functions globally available
+window.editAirlineName = editAirlineName;
+window.loadAirlineName = loadAirlineName;
+window.updateTabNavigationState = updateTabNavigationState;
+window.showGameInstructions = showGameInstructions;

@@ -144,11 +144,153 @@ class EnhancedAircraftManager:
         self.current_flights: Dict[str, Flight] = {}
         self.flight_update_interval = 30  # seconds
         
+        # Import employee system for pilot checking
+        try:
+            from modules.employee_system import EmployeeSystem
+            self.employee_system = EmployeeSystem(db_path)
+        except ImportError:
+            print("Warning: Employee system not available - pilot requirements disabled")
+            self.employee_system = None
+        
     def _get_connection(self) -> sqlite3.Connection:
         """Get database connection with timeout"""
         conn = sqlite3.connect(self.db_path, timeout=10.0)  # 10 second timeout
         conn.row_factory = sqlite3.Row
         return conn
+    
+    def _check_pilot_availability(self, aircraft_model: str) -> tuple[bool, str]:
+        """Check if pilots are available for this aircraft type"""
+        if not self.employee_system:
+            return True, "Pilot requirement system disabled"
+        
+        try:
+            # Get all pilots
+            from modules.employee_system import EmployeeRole
+            pilots = self.employee_system.get_employees_by_role(EmployeeRole.PILOT)
+            copilots = self.employee_system.get_employees_by_role(EmployeeRole.COPILOT)
+            
+            # Check if we have any available pilots
+            available_pilots = [p for p in pilots if p.status.value == 'available']
+            available_copilots = [p for p in copilots if p.status.value == 'available']
+            
+            total_available = len(available_pilots) + len(available_copilots)
+            
+            if total_available == 0:
+                return False, "No pilots available - hire pilots before creating flights"
+            elif len(available_pilots) == 0:
+                return False, "No captains available - need at least one pilot (not just co-pilots)"
+            
+            # Check if we have pilots certified for this aircraft type
+            aircraft_family = self._get_aircraft_family(aircraft_model)
+            certified_pilots = []
+            
+            for pilot in available_pilots:
+                if aircraft_family.lower() in [cert.lower() for cert in pilot.aircraft_certifications]:
+                    certified_pilots.append(pilot)
+            
+            if not certified_pilots:
+                return False, f"No pilots certified for {aircraft_family} aircraft - hire {aircraft_family}-certified pilots"
+            
+            return True, f"Pilot available: {certified_pilots[0].name} certified for {aircraft_family}"
+            
+        except Exception as e:
+            print(f"Error checking pilot availability: {e}")
+            return True, "Pilot check failed - allowing flight"
+    
+    def _get_aircraft_family(self, model: str) -> str:
+        """Get aircraft family for pilot certification matching"""
+        families = {
+            # Airbus Families
+            'A220-100': 'A220', 'A220-300': 'A220',
+            'A319': 'A320', 'A320': 'A320', 'A321': 'A320', 'A321neo': 'A320', 'A321XLR': 'A320',
+            'A330-200': 'A330', 'A330-300': 'A330', 'A330-900neo': 'A330',
+            'A340-200': 'A340', 'A340-300': 'A340', 'A340-500': 'A340', 'A340-600': 'A340',
+            'A350-900': 'A350', 'A350-1000': 'A350',
+            'A380': 'A380',
+            'A390': 'A390',
+            
+            # Boeing Families  
+            'B737-700': 'B737', 'B737-800': 'B737', 'B737-900': 'B737',
+            'B737 MAX 7': 'B737MAX', 'B737 MAX 8': 'B737MAX', 'B737 MAX 9': 'B737MAX', 'B737 MAX 10': 'B737MAX',
+            'B747-400': 'B747', 'B747-8': 'B747',
+            'B767-200': 'B767', 'B767-300': 'B767',
+            'B777-200': 'B777', 'B777-200LR': 'B777', 'B777-300ER': 'B777', 'B777-8': 'B777',
+            'B787-8': 'B787', 'B787-9': 'B787', 'B787-10': 'B787',
+            
+            # Regional
+            'CRJ-200': 'CRJ', 'ERJ-145': 'ERJ', 'DHC-8-400': 'DHC8'
+        }
+        
+        return families.get(model, model)
+    
+    def _assign_pilot_to_flight(self, flight_id: str, aircraft_model: str):
+        """Assign an available pilot to a flight and mark them as working"""
+        if not self.employee_system:
+            return
+        
+        try:
+            from modules.employee_system import EmployeeRole, EmployeeStatus
+            pilots = self.employee_system.get_employees_by_role(EmployeeRole.PILOT)
+            
+            # Find available pilots certified for this aircraft
+            aircraft_family = self._get_aircraft_family(aircraft_model)
+            available_certified_pilots = []
+            
+            for pilot in pilots:
+                if (pilot.status == EmployeeStatus.AVAILABLE and 
+                    aircraft_family.lower() in [cert.lower() for cert in pilot.aircraft_certifications]):
+                    available_certified_pilots.append(pilot)
+            
+            if available_certified_pilots:
+                # Assign the first available pilot
+                selected_pilot = available_certified_pilots[0]
+                
+                # Update pilot status to working
+                conn = sqlite3.connect(self.db_path, timeout=10.0)
+                cursor = conn.cursor()
+                
+                cursor.execute('''
+                    UPDATE employees 
+                    SET status = ? 
+                    WHERE id = ?
+                ''', ('working', selected_pilot.id))
+                
+                conn.commit()
+                conn.close()
+                
+                print(f"👨‍✈️ Assigned pilot {selected_pilot.name} to flight {flight_id}")
+                
+        except Exception as e:
+            print(f"Error assigning pilot to flight: {e}")
+    
+    def _release_pilot_from_flight(self, flight_id: str):
+        """Release pilots from completed flight and mark them as available"""
+        if not self.employee_system:
+            return
+        
+        try:
+            from modules.employee_system import EmployeeStatus
+            
+            # Find working pilots and mark them as available
+            # (In a more complex system, we'd track which specific pilot was assigned)
+            conn = sqlite3.connect(self.db_path, timeout=10.0)
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                UPDATE employees 
+                SET status = ? 
+                WHERE status = ? AND role IN ('pilot', 'copilot')
+            ''', ('available', 'working'))
+            
+            rows_updated = cursor.rowcount
+            conn.commit()
+            conn.close()
+            
+            if rows_updated > 0:
+                print(f"✅ Released {rows_updated} pilots from completed flight")
+                
+        except Exception as e:
+            print(f"Error releasing pilot from flight: {e}")
     
     # Player Profile Management
     def get_player_profile(self) -> Optional[PlayerProfile]:
@@ -270,9 +412,9 @@ class EnhancedAircraftManager:
             conn.close()
     
     def refuel_aircraft(self, aircraft_id: str, fuel_amount: float) -> bool:
-        """Refuel aircraft"""
+        """Refuel aircraft - can be done at any time"""
         aircraft = self.get_aircraft_by_id(aircraft_id)
-        if not aircraft or aircraft.state != "parked":
+        if not aircraft:
             return False
         
         conn = self._get_connection()
@@ -303,6 +445,56 @@ class EnhancedAircraftManager:
             print(f"Error refueling aircraft: {e}")
             conn.rollback()
             return False
+        finally:
+            conn.close()
+    
+    def repair_aircraft(self, aircraft_id: str, target_condition: float = 100.0) -> tuple[bool, str, float]:
+        """Repair aircraft condition - can be done at any time"""
+        aircraft = self.get_aircraft_by_id(aircraft_id)
+        if not aircraft:
+            return False, "Aircraft not found", 0.0
+        
+        # Calculate how much repair is needed
+        current_condition = aircraft.condition_percent
+        if current_condition >= target_condition:
+            return False, f"Aircraft condition is already {current_condition:.1f}%", 0.0
+        
+        # Calculate repair cost based on aircraft value and condition difference
+        condition_to_repair = target_condition - current_condition
+        base_repair_cost = aircraft.current_value * 0.01  # 1% of aircraft value per 1% condition
+        repair_cost = (condition_to_repair / 100.0) * base_repair_cost
+        
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Check if player has enough money
+            cursor.execute("SELECT cash_balance FROM player_profile WHERE id = 1")
+            balance_row = cursor.fetchone()
+            if not balance_row or balance_row[0] < repair_cost:
+                return False, f"Insufficient funds. Repair cost: ${repair_cost:,.2f}", repair_cost
+            
+            # Update aircraft condition
+            cursor.execute('''
+                UPDATE aircraft 
+                SET condition_percent = ?, last_updated = ?, last_maintenance = ?
+                WHERE id = ?
+            ''', (target_condition, datetime.now().isoformat(), datetime.now().isoformat(), aircraft_id))
+            
+            # Deduct cost from player balance
+            cursor.execute('''
+                UPDATE player_profile 
+                SET cash_balance = cash_balance - ?
+                WHERE id = 1
+            ''', (repair_cost,))
+            
+            conn.commit()
+            return True, f"Aircraft repaired to {target_condition:.1f}% condition for ${repair_cost:,.2f}", repair_cost
+            
+        except Exception as e:
+            print(f"Error repairing aircraft: {e}")
+            conn.rollback()
+            return False, f"Database error: {str(e)}", 0.0
         finally:
             conn.close()
     
@@ -414,11 +606,16 @@ class EnhancedAircraftManager:
         if distance_nm > aircraft.max_range:
             return False, f"Route distance ({distance_nm} nm) exceeds aircraft range ({aircraft.max_range} nm)", None
         
-        duration_hours = distance_nm / aircraft.cruise_speed
+        duration_hours = 20.0 / 3600.0  # Fixed 20 seconds converted to hours
         fuel_required = duration_hours * aircraft.fuel_burn_per_hour
         
         if fuel_required > aircraft.fuel_gallons:
             return False, f"Insufficient fuel: need {fuel_required:.0f} gallons, have {aircraft.fuel_gallons:.0f}", None
+        
+        # Check pilot availability for this aircraft type
+        pilot_available, pilot_message = self._check_pilot_availability(aircraft.model)
+        if not pilot_available:
+            return False, pilot_message, None
         
         # Create the flight using existing method
         flight_id = self.create_flight(aircraft_id, origin, destination, passengers, ticket_price)
@@ -463,13 +660,21 @@ class EnhancedAircraftManager:
             print(f"DEBUG: Out of range")
             return None  # Out of range
         
+        # Check pilot availability for this aircraft type
+        pilot_available, pilot_message = self._check_pilot_availability(aircraft.model)
+        if not pilot_available:
+            print(f"DEBUG: Pilot check failed: {pilot_message}")
+            return None
+        else:
+            print(f"DEBUG: Pilot check passed: {pilot_message}")
+        
         # Validate and cap ticket price based on distance
         price_cap = self.get_flexible_ticket_price_cap(distance_nm)
         if ticket_price > price_cap:
             print(f"⚠️ Ticket price ${ticket_price} exceeds cap ${price_cap} for {distance_nm}nm flight, capping price")
             ticket_price = price_cap
         
-        duration_hours = distance_nm / aircraft.cruise_speed
+        duration_hours = 20.0 / 3600.0  # Fixed 20 seconds converted to hours
         fuel_required = duration_hours * aircraft.fuel_burn_per_hour
         print(f"DEBUG: Fuel required: {fuel_required}, Available: {aircraft.fuel_gallons}")
         
@@ -545,6 +750,20 @@ class EnhancedAircraftManager:
                 return False
             
             aircraft_id = flight_row['aircraft_id']
+            
+            # Get aircraft model to check pilot availability and assign pilot
+            cursor.execute("SELECT model FROM aircraft WHERE id = ?", (aircraft_id,))
+            aircraft_row = cursor.fetchone()
+            if aircraft_row:
+                pilot_available, pilot_message = self._check_pilot_availability(aircraft_row['model'])
+                if not pilot_available:
+                    print(f"❌ Cannot start flight: {pilot_message}")
+                    return False
+                else:
+                    print(f"✅ Pilot check passed: {pilot_message}")
+                    # Mark pilot as working for this flight
+                    self._assign_pilot_to_flight(flight_id, aircraft_row['model'])
+            
             now = datetime.now().isoformat()
             
             # Update flight status
@@ -602,6 +821,10 @@ class EnhancedAircraftManager:
             ''', ("parked", now, aircraft_id))
             
             conn.commit()
+            
+            # Release pilot from cancelled flight
+            self._release_pilot_from_flight(flight_id)
+            
             return True
             
         except Exception as e:
@@ -708,6 +931,10 @@ class EnhancedAircraftManager:
             print(f"💰 Flight {flight_row['flight_number']} completed: Revenue ${revenue:,.2f}, Costs ${total_costs:,.2f}, Profit ${profit:,.2f}")
             
             conn.commit()
+            
+            # Release pilot from completed flight
+            self._release_pilot_from_flight(flight_id)
+            
             return True
             
         except Exception as e:
@@ -830,7 +1057,7 @@ class EnhancedAircraftManager:
                     aircraft['next_destination']
                 )
                 
-                duration_hours = distance_nm / aircraft_obj.cruise_speed
+                duration_hours = 20.0 / 3600.0  # Fixed 20 seconds converted to hours
                 fuel_required = duration_hours * aircraft_obj.fuel_burn_per_hour
                 
                 if fuel_required > aircraft['fuel_gallons']:

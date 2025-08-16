@@ -14,6 +14,7 @@ import threading
 from datetime import datetime
 import sys
 import os
+from contextlib import contextmanager
 
 # Add path for imports
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +35,26 @@ from core.config_manager import ConfigManager
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'your-secret-key-here'
 socketio = SocketIO(app, cors_allowed_origins="*")
+
+# Database connection manager to prevent leaks
+@contextmanager
+def get_db_connection(db_path):
+    """Context manager for database connections to ensure they're always closed"""
+    conn = None
+    try:
+        conn = sqlite3.connect(db_path, timeout=30.0)
+        # Enable WAL mode for better concurrent access
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA busy_timeout=30000")
+        yield conn
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        raise e
+    finally:
+        if conn:
+            conn.close()
 
 # Global variables
 config_manager = ConfigManager()
@@ -83,6 +104,14 @@ route_economics = RouteEconomics(db_path)
 aircraft_marketplace = AircraftMarketplace(db_path)
 ai_competition = AICompetitionManager(db_path)
 enhanced_aircraft_manager = EnhancedAircraftManager(db_path)
+
+# Initialize banking system
+from modules.banking_system import BankingSystem
+from modules.employee_system import EmployeeSystem, EmployeeRole
+banking_system = BankingSystem(db_path)
+
+# Initialize employee system
+employee_system = EmployeeSystem(db_path)
 
 # Time speed multiplier (global setting)
 time_speed = 1.0
@@ -630,15 +659,71 @@ def api_airports():
 
 @app.route('/api/marketplace')
 def api_marketplace():
-    """Get aircraft marketplace data"""
+    """Get aircraft marketplace data with filtering and refresh support"""
     try:
-        print(f"🛩️ Loading marketplace data from: {aircraft_marketplace.db_path}")
-        market_aircraft = aircraft_marketplace.get_market_aircraft()
-        print(f"📊 Found {len(market_aircraft)} aircraft in marketplace")
+        # Check if refresh is requested
+        refresh = request.args.get('refresh', 'false').lower() == 'true'
         
-        aircraft_data = []
+        # Get filter parameters
+        min_price = request.args.get('min_price', type=float)
+        max_price = request.args.get('max_price', type=float)
+        min_age = request.args.get('min_age', type=int)
+        max_age = request.args.get('max_age', type=int)
+        min_range = request.args.get('min_range', type=int)
+        max_range = request.args.get('max_range', type=int)
+        manufacturer = request.args.get('manufacturer', '').lower()  # 'airbus' or 'boeing'
+        aircraft_type = request.args.get('aircraft_type', '').lower()  # 'narrow' or 'wide'
+        
+        if refresh:
+            print("🔄 Refresh requested - generating new marketplace aircraft...")
+            market_aircraft = aircraft_marketplace.refresh_marketplace(50)
+            print(f"✅ Generated {len(market_aircraft)} fresh aircraft for marketplace")
+        else:
+            print(f"🛩️ Loading marketplace data from: {aircraft_marketplace.db_path}")
+            market_aircraft = aircraft_marketplace.get_market_aircraft()
+            print(f"📊 Found {len(market_aircraft)} aircraft in marketplace")
+        
+        # Apply filters to aircraft data
+        filtered_aircraft = []
         for aircraft in market_aircraft:
-            aircraft_data.append({
+            # Price filter
+            if min_price is not None and aircraft.asking_price < min_price:
+                continue
+            if max_price is not None and aircraft.asking_price > max_price:
+                continue
+            
+            # Age filter
+            if min_age is not None and aircraft.age_years < min_age:
+                continue
+            if max_age is not None and aircraft.age_years > max_age:
+                continue
+            
+            # Range filter (convert nm to miles for filtering)
+            aircraft_range_miles = aircraft.spec.max_range
+            if min_range is not None and aircraft_range_miles < min_range:
+                continue
+            if max_range is not None and aircraft_range_miles > max_range:
+                continue
+            
+            # Manufacturer filter
+            if manufacturer:
+                model_lower = aircraft.spec.model.lower()
+                if manufacturer == 'airbus' and not model_lower.startswith('a'):
+                    continue
+                if manufacturer == 'boeing' and not (model_lower.startswith('b') or model_lower.startswith('737') or model_lower.startswith('747') or model_lower.startswith('777') or model_lower.startswith('787')):
+                    continue
+            
+            # Aircraft type filter (narrow vs wide body)
+            if aircraft_type:
+                # Define narrow body vs wide body based on passenger capacity
+                is_narrow_body = aircraft.spec.passenger_capacity < 250
+                if aircraft_type == 'narrow' and not is_narrow_body:
+                    continue
+                if aircraft_type == 'wide' and is_narrow_body:
+                    continue
+            
+            # Aircraft passed all filters
+            filtered_aircraft.append({
                 'id': aircraft.id,
                 'model': aircraft.spec.model,
                 'capacity': aircraft.spec.passenger_capacity,
@@ -651,20 +736,49 @@ def api_marketplace():
                 'lease_rate': aircraft.lease_rate_monthly
             })
         
-        if len(aircraft_data) == 0:
+        # If no aircraft after filtering and no refresh was done, try to populate market
+        if len(filtered_aircraft) == 0 and not refresh:
             print("⚠️ No aircraft found in marketplace - checking if market needs to be populated")
-            # Try to populate market if empty
             try:
                 print("🔄 Attempting to populate marketplace...")
                 generated_aircraft = aircraft_marketplace.generate_market_aircraft(50)
                 aircraft_marketplace.save_market_aircraft(generated_aircraft)
                 print(f"✅ Generated {len(generated_aircraft)} aircraft for marketplace")
                 
-                # Reload after populating
+                # Reload and reapply filters
                 market_aircraft = aircraft_marketplace.get_market_aircraft()
-                aircraft_data = []
                 for aircraft in market_aircraft:
-                    aircraft_data.append({
+                    # Apply same filters as above
+                    if min_price is not None and aircraft.asking_price < min_price:
+                        continue
+                    if max_price is not None and aircraft.asking_price > max_price:
+                        continue
+                    if min_age is not None and aircraft.age_years < min_age:
+                        continue
+                    if max_age is not None and aircraft.age_years > max_age:
+                        continue
+                    
+                    aircraft_range_miles = aircraft.spec.max_range
+                    if min_range is not None and aircraft_range_miles < min_range:
+                        continue
+                    if max_range is not None and aircraft_range_miles > max_range:
+                        continue
+                    
+                    if manufacturer:
+                        model_lower = aircraft.spec.model.lower()
+                        if manufacturer == 'airbus' and not model_lower.startswith('a'):
+                            continue
+                        if manufacturer == 'boeing' and not (model_lower.startswith('b') or model_lower.startswith('737') or model_lower.startswith('747') or model_lower.startswith('777') or model_lower.startswith('787')):
+                            continue
+                    
+                    if aircraft_type:
+                        is_narrow_body = aircraft.spec.passenger_capacity < 250
+                        if aircraft_type == 'narrow' and not is_narrow_body:
+                            continue
+                        if aircraft_type == 'wide' and is_narrow_body:
+                            continue
+                    
+                    filtered_aircraft.append({
                         'id': aircraft.id,
                         'model': aircraft.spec.model,
                         'capacity': aircraft.spec.passenger_capacity,
@@ -679,7 +793,8 @@ def api_marketplace():
             except Exception as populate_error:
                 print(f"❌ Failed to populate marketplace: {populate_error}")
         
-        return jsonify(aircraft_data)
+        print(f"🔍 Filtered results: {len(filtered_aircraft)} aircraft (from {len(market_aircraft)} total)")
+        return jsonify(filtered_aircraft)
     except Exception as e:
         print(f"❌ Marketplace API error: {e}")
         import traceback
@@ -1296,6 +1411,20 @@ def api_economics():
         # Check for bankruptcy
         bankruptcy = cash_balance < 0
         
+        # Get employee count - force direct database query
+        employee_count = 0
+        try:
+            conn = sqlite3.connect(config_manager.get_database_path('userdata'), timeout=10.0)
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM employees")
+            row = cursor.fetchone()
+            employee_count = row[0] if row else 0
+            conn.close()
+            print(f"Direct employee count query: {employee_count} employees")
+        except Exception as e:
+            print(f"Error getting employee count: {e}")
+            employee_count = 0
+
         return jsonify({
             'cash_balance': cash_balance,  # Already in millions
             'fleet_value': fleet_value,
@@ -1306,6 +1435,7 @@ def api_economics():
             'cost_breakdown': cost_breakdown,
             'route_performance': route_performance,
             'fleet_size': fleet_size,
+            'employee_count': employee_count,
             'bankruptcy': bankruptcy
         })
         
@@ -2264,6 +2394,178 @@ def api_refuel_aircraft():
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
 
+@app.route('/api/repair_aircraft', methods=['POST'])
+def api_repair_aircraft():
+    """Repair aircraft condition"""
+    try:
+        data = request.get_json()
+        aircraft_id = data.get('aircraft_id')
+        target_condition = data.get('target_condition', 100.0)
+        
+        if not aircraft_id:
+            return jsonify({
+                'success': False,
+                'message': 'Aircraft ID required'
+            })
+        
+        if target_condition < 0 or target_condition > 100:
+            return jsonify({
+                'success': False,
+                'message': 'Target condition must be between 0 and 100'
+            })
+        
+        success, message, cost = enhanced_aircraft_manager.repair_aircraft(aircraft_id, target_condition)
+        
+        return jsonify({
+            'success': success,
+            'message': message,
+            'repair_cost': cost
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/purchase_aircraft', methods=['POST'])
+def api_purchase_aircraft_by_model():
+    """Purchase aircraft directly by model (for new market)"""
+    try:
+        data = request.get_json()
+        print(f"🛒 New market purchase request: {data}")
+        
+        model = data.get('model')
+        financing_type = data.get('financing_type', 'cash')
+        down_payment = data.get('down_payment', 0)
+        
+        if not model:
+            return jsonify({
+                'success': False,
+                'message': 'Aircraft model is required'
+            })
+        
+        # Get aircraft specifications
+        from modules.aircraft_marketplace import AircraftDatabase
+        aircraft_db = AircraftDatabase()
+        spec = aircraft_db.get_spec(model)
+        
+        if not spec:
+            return jsonify({
+                'success': False,
+                'message': f'Aircraft model {model} not found'
+            })
+        
+        # Check if player has enough money
+        try:
+            import sqlite3
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT cash_balance FROM player_profile WHERE id = 1")
+            balance_row = cursor.fetchone()
+            current_balance = balance_row[0] if balance_row else 0
+            conn.close()
+            
+            if current_balance < down_payment:
+                return jsonify({
+                    'success': False,
+                    'message': f'Insufficient funds. Need ${down_payment:,.2f}, have ${current_balance:,.2f}'
+                })
+            
+        except Exception as e:
+            return jsonify({
+                'success': False,
+                'message': f'Error checking balance: {str(e)}'
+            })
+        
+        # Create aircraft directly in enhanced system
+        try:
+            import uuid
+            aircraft_id = f"{model}_{uuid.uuid4().hex[:8]}"
+            
+            # Get player's base airport
+            player_profile = enhanced_aircraft_manager.get_player_profile()
+            base_airport = player_profile.base_airport if player_profile else "KJFK"
+            
+            # Add aircraft to enhanced aircraft management system
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            
+            # Insert new aircraft
+            cursor.execute('''
+                INSERT INTO aircraft (
+                    id, registration, model, manufacturer, category,
+                    passenger_capacity, cargo_capacity, max_range, cruise_speed,
+                    fuel_capacity, fuel_burn_per_hour, mtow, runway_length_required, crew_required,
+                    purchase_price, current_value, financing_type, monthly_payment, remaining_payments,
+                    condition_percent, age_years, total_flight_hours, cycles,
+                    last_maintenance, maintenance_due_hours, annual_maintenance_cost,
+                    state, current_airport, fuel_gallons, current_passengers,
+                    purchased_date, last_updated
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                aircraft_id,
+                f"N{aircraft_id[-4:]}",  # Registration
+                spec.model,
+                spec.manufacturer,
+                spec.category.value,
+                spec.passenger_capacity,
+                spec.cargo_capacity,
+                spec.max_range,
+                spec.cruise_speed,
+                spec.fuel_capacity,
+                spec.fuel_burn_per_hour,
+                spec.mtow,
+                spec.runway_length_required,
+                spec.crew_required,
+                down_payment,  # Purchase price
+                down_payment,  # Current value
+                financing_type,
+                0,  # Monthly payment
+                0,  # Remaining payments
+                100.0,  # Perfect condition
+                0.0,  # New aircraft
+                0,  # No flight hours
+                0,  # No cycles
+                datetime.now().isoformat(),  # Last maintenance
+                1000,  # Maintenance due hours
+                down_payment * 0.02,  # 2% annual maintenance
+                "parked",  # State
+                base_airport,  # Current airport
+                spec.fuel_capacity * 0.8,  # 80% fuel
+                0,  # No passengers
+                datetime.now().isoformat(),  # Purchased date
+                datetime.now().isoformat()   # Last updated
+            ))
+            
+            # Deduct money from player
+            cursor.execute('''
+                UPDATE player_profile 
+                SET cash_balance = cash_balance - ?, total_aircraft = total_aircraft + 1
+                WHERE id = 1
+            ''', (down_payment,))
+            
+            conn.commit()
+            conn.close()
+            
+            print(f"✅ Successfully created aircraft {aircraft_id} at {base_airport}")
+            
+            return jsonify({
+                'success': True,
+                'message': f'Successfully purchased {spec.manufacturer} {model}',
+                'aircraft_id': aircraft_id,
+                'model': model,
+                'cost': down_payment
+            })
+            
+        except Exception as e:
+            print(f"❌ Error creating aircraft: {e}")
+            return jsonify({
+                'success': False,
+                'message': f'Error creating aircraft: {str(e)}'
+            })
+        
+    except Exception as e:
+        print(f"❌ Purchase error: {e}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
 @app.route('/api/aircraft_selling_price/<aircraft_id>/<airport_code>')
 def api_aircraft_selling_price(aircraft_id, airport_code):
     """Get aircraft selling price at specific airport"""
@@ -2473,6 +2775,540 @@ def api_flight_distance(origin, destination):
         })
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)})
+
+# ======================== BANKING SYSTEM API ENDPOINTS ========================
+
+@app.route('/api/banking/summary')
+def api_banking_summary():
+    """Get banking system summary"""
+    try:
+        summary = banking_system.get_bank_summary()
+        return jsonify({'success': True, 'data': summary})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/banking/create_account', methods=['POST'])
+def api_create_bank_account():
+    """Create a new bank account"""
+    try:
+        data = request.get_json()
+        account_type = data.get('account_type', 'savings')
+        initial_deposit = data.get('initial_deposit', 0.0)
+        
+        account_id = banking_system.create_bank_account(account_type, initial_deposit)
+        
+        return jsonify({
+            'success': True,
+            'account_id': account_id,
+            'message': f'{account_type.title()} account created successfully'
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/banking/deposit', methods=['POST'])
+def api_bank_deposit():
+    """Deposit money into bank account"""
+    try:
+        data = request.get_json()
+        account_id = data.get('account_id')
+        amount = data.get('amount', 0.0)
+        description = data.get('description', '')
+        
+        if not account_id or amount <= 0:
+            return jsonify({'success': False, 'message': 'Valid account ID and positive amount required'})
+        
+        # Check if player has enough money
+        player_balance = get_player_balance()
+        if player_balance < amount:
+            return jsonify({'success': False, 'message': f'Insufficient funds. Available: ${player_balance:,.2f}'})
+        
+        # Deduct from player balance
+        update_player_balance(-amount)
+        
+        success = banking_system.deposit_money(account_id, amount, description)
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': f'Deposited ${amount:,.2f} successfully'
+            })
+        else:
+            # Refund if deposit failed
+            update_player_balance(amount)
+            return jsonify({'success': False, 'message': 'Deposit failed'})
+            
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/banking/withdraw', methods=['POST'])
+def api_bank_withdraw():
+    """Withdraw money from bank account"""
+    try:
+        data = request.get_json()
+        account_id = data.get('account_id')
+        amount = data.get('amount', 0.0)
+        description = data.get('description', '')
+        
+        if not account_id or amount <= 0:
+            return jsonify({'success': False, 'message': 'Valid account ID and positive amount required'})
+        
+        success = banking_system.withdraw_money(account_id, amount, description)
+        
+        if success:
+            # Add to player balance
+            update_player_balance(amount)
+            return jsonify({
+                'success': True,
+                'message': f'Withdrew ${amount:,.2f} successfully'
+            })
+        else:
+            return jsonify({'success': False, 'message': 'Withdrawal failed - insufficient funds or invalid account'})
+            
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/banking/apply_loan', methods=['POST'])
+def api_apply_loan():
+    """Apply for a loan"""
+    try:
+        data = request.get_json()
+        amount = data.get('amount', 0.0)
+        term_months = data.get('term_months', 60)
+        collateral_type = data.get('collateral_type')
+        collateral_value = data.get('collateral_value')
+        
+        if amount <= 0:
+            return jsonify({'success': False, 'message': 'Loan amount must be positive'})
+        
+        success, message, loan_id = banking_system.apply_for_loan(
+            amount, term_months, collateral_type, collateral_value
+        )
+        
+        return jsonify({
+            'success': success,
+            'message': message,
+            'loan_id': loan_id
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/banking/pay_loan', methods=['POST'])
+def api_pay_loan():
+    """Make a loan payment"""
+    try:
+        data = request.get_json()
+        loan_id = data.get('loan_id')
+        payment_amount = data.get('payment_amount')
+        
+        if not loan_id:
+            return jsonify({'success': False, 'message': 'Loan ID required'})
+        
+        success, message = banking_system.make_loan_payment(loan_id, payment_amount)
+        
+        return jsonify({
+            'success': success,
+            'message': message
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/banking/accounts')
+def api_get_bank_accounts():
+    """Get all bank accounts"""
+    try:
+        accounts = banking_system.get_all_accounts()
+        return jsonify({
+            'success': True,
+            'accounts': [
+                {
+                    'id': acc.id,
+                    'type': acc.account_type,
+                    'balance': acc.balance,
+                    'interest_rate': acc.interest_rate,
+                    'created_date': acc.created_date
+                }
+                for acc in accounts
+            ]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/banking/loans')
+def api_get_loans():
+    """Get all loans"""
+    try:
+        loans = banking_system.get_all_loans()
+        return jsonify({
+            'success': True,
+            'loans': [
+                {
+                    'id': loan.id,
+                    'principal_amount': loan.principal_amount,
+                    'remaining_balance': loan.remaining_balance,
+                    'interest_rate': loan.interest_rate,
+                    'monthly_payment': loan.monthly_payment,
+                    'status': loan.status,
+                    'start_date': loan.start_date,
+                    'end_date': loan.end_date
+                }
+                for loan in loans
+            ]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+# =================== EMPLOYEE SYSTEM API ===================
+
+@app.route('/api/employees')
+def api_get_employees():
+    """Get all employees"""
+    try:
+        employees = employee_system.get_all_employees()
+        return jsonify({
+            'success': True,
+            'employees': [
+                {
+                    'id': emp.id,
+                    'name': emp.name,
+                    'role': emp.role.value,
+                    'skill_level': emp.skill_level,
+                    'experience_years': emp.experience_years,
+                    'monthly_salary': emp.monthly_salary,
+                    'status': emp.status.value,
+                    'hire_date': emp.hire_date.isoformat(),
+                    'location': emp.location,
+                    'satisfaction': emp.satisfaction,
+                    'productivity': emp.productivity,
+                    'aircraft_certifications': emp.aircraft_certifications
+                }
+                for emp in employees
+            ]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/employees/stats')
+def api_get_employee_stats():
+    """Get employee statistics"""
+    try:
+        stats = employee_system.get_employee_stats()
+        return jsonify({
+            'success': True,
+            'stats': stats
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/employees/hire', methods=['POST'])
+def api_hire_employee():
+    """Hire a new employee"""
+    try:
+        data = request.get_json()
+        role_str = data.get('role')
+        location = data.get('location', 'JFK')
+        
+        if not role_str:
+            return jsonify({'success': False, 'message': 'Role is required'}), 400
+        
+        # Map aircraft-specific roles to basic roles
+        role_mapping = {
+            # Aircraft-specific pilots -> PILOT
+            'pilot_a220': EmployeeRole.PILOT, 'pilot_a320': EmployeeRole.PILOT,
+            'pilot_a330': EmployeeRole.PILOT, 'pilot_a340': EmployeeRole.PILOT,
+            'pilot_a350': EmployeeRole.PILOT, 'pilot_a380': EmployeeRole.PILOT,
+            'pilot_a390': EmployeeRole.PILOT, 'pilot_b737': EmployeeRole.PILOT,
+            'pilot_b737max': EmployeeRole.PILOT, 'pilot_b747': EmployeeRole.PILOT,
+            'pilot_b767': EmployeeRole.PILOT, 'pilot_b777': EmployeeRole.PILOT,
+            'pilot_b787': EmployeeRole.PILOT, 'pilot_crj': EmployeeRole.PILOT,
+            'pilot_erj': EmployeeRole.PILOT, 'pilot_dhc8': EmployeeRole.PILOT,
+            
+            # Aircraft-specific copilots -> COPILOT
+            'copilot_a220': EmployeeRole.COPILOT, 'copilot_a320': EmployeeRole.COPILOT,
+            'copilot_a330': EmployeeRole.COPILOT, 'copilot_a340': EmployeeRole.COPILOT,
+            'copilot_a350': EmployeeRole.COPILOT, 'copilot_a380': EmployeeRole.COPILOT,
+            'copilot_a390': EmployeeRole.COPILOT, 'copilot_b737': EmployeeRole.COPILOT,
+            'copilot_b737max': EmployeeRole.COPILOT, 'copilot_b747': EmployeeRole.COPILOT,
+            'copilot_b767': EmployeeRole.COPILOT, 'copilot_b777': EmployeeRole.COPILOT,
+            'copilot_b787': EmployeeRole.COPILOT, 'copilot_crj': EmployeeRole.COPILOT,
+            'copilot_erj': EmployeeRole.COPILOT, 'copilot_dhc8': EmployeeRole.COPILOT,
+            
+            # Aircraft-specific cabin crew -> FLIGHT_ATTENDANT
+            'cabin_crew_a220': EmployeeRole.FLIGHT_ATTENDANT, 'cabin_crew_a320': EmployeeRole.FLIGHT_ATTENDANT,
+            'cabin_crew_a330': EmployeeRole.FLIGHT_ATTENDANT, 'cabin_crew_a340': EmployeeRole.FLIGHT_ATTENDANT,
+            'cabin_crew_a350': EmployeeRole.FLIGHT_ATTENDANT, 'cabin_crew_a380': EmployeeRole.FLIGHT_ATTENDANT,
+            'cabin_crew_a390': EmployeeRole.FLIGHT_ATTENDANT, 'cabin_crew_b737': EmployeeRole.FLIGHT_ATTENDANT,
+            'cabin_crew_b737max': EmployeeRole.FLIGHT_ATTENDANT, 'cabin_crew_b747': EmployeeRole.FLIGHT_ATTENDANT,
+            'cabin_crew_b767': EmployeeRole.FLIGHT_ATTENDANT, 'cabin_crew_b777': EmployeeRole.FLIGHT_ATTENDANT,
+            'cabin_crew_b787': EmployeeRole.FLIGHT_ATTENDANT, 'cabin_crew_crj': EmployeeRole.FLIGHT_ATTENDANT,
+            'cabin_crew_erj': EmployeeRole.FLIGHT_ATTENDANT, 'cabin_crew_dhc8': EmployeeRole.FLIGHT_ATTENDANT,
+            
+            # Aircraft-specific ground crew -> GROUND_CREW
+            'ground_crew_a220': EmployeeRole.GROUND_CREW, 'ground_crew_a320': EmployeeRole.GROUND_CREW,
+            'ground_crew_a330': EmployeeRole.GROUND_CREW, 'ground_crew_a340': EmployeeRole.GROUND_CREW,
+            'ground_crew_a350': EmployeeRole.GROUND_CREW, 'ground_crew_a380': EmployeeRole.GROUND_CREW,
+            'ground_crew_a390': EmployeeRole.GROUND_CREW, 'ground_crew_b737': EmployeeRole.GROUND_CREW,
+            'ground_crew_b737max': EmployeeRole.GROUND_CREW, 'ground_crew_b747': EmployeeRole.GROUND_CREW,
+            'ground_crew_b767': EmployeeRole.GROUND_CREW, 'ground_crew_b777': EmployeeRole.GROUND_CREW,
+            'ground_crew_b787': EmployeeRole.GROUND_CREW, 'ground_crew_crj': EmployeeRole.GROUND_CREW,
+            'ground_crew_erj': EmployeeRole.GROUND_CREW, 'ground_crew_dhc8': EmployeeRole.GROUND_CREW,
+        }
+        
+        # Get the actual role enum
+        if role_str in role_mapping:
+            role = role_mapping[role_str]
+        else:
+            try:
+                role = EmployeeRole(role_str)
+            except ValueError:
+                return jsonify({'success': False, 'message': f'Invalid role: {role_str}'}), 400
+        
+        success, message, employee = employee_system.hire_employee(role, location)
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': message,
+                'employee': {
+                    'id': employee.id,
+                    'name': employee.name,
+                    'role': employee.role.value,
+                    'skill_level': employee.skill_level,
+                    'monthly_salary': employee.monthly_salary,
+                    'location': employee.location
+                }
+            })
+        else:
+            return jsonify({'success': False, 'message': message}), 400
+            
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/employees/fire', methods=['POST'])
+def api_fire_employee():
+    """Fire an employee"""
+    try:
+        data = request.get_json()
+        employee_id = data.get('employee_id')
+        
+        if not employee_id:
+            return jsonify({'success': False, 'message': 'Employee ID is required'}), 400
+        
+        success, message = employee_system.fire_employee(employee_id)
+        
+        if success:
+            return jsonify({'success': True, 'message': message})
+        else:
+            return jsonify({'success': False, 'message': message}), 400
+            
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/employees/payroll', methods=['POST'])
+def api_pay_salaries():
+    """Pay monthly salaries to all employees"""
+    try:
+        total_cost, payment_details = employee_system.pay_monthly_salaries()
+        
+        if total_cost > 0:
+            return jsonify({
+                'success': True,
+                'message': f'Paid ${total_cost:,.0f} in salaries to {len(payment_details)} employees',
+                'total_cost': total_cost,
+                'payment_details': payment_details
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': payment_details[0] if payment_details else 'No employees to pay'
+            }), 400
+            
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/employees/roles')
+def api_get_employee_roles():
+    """Get available employee roles and their specifications"""
+    try:
+        roles_data = []
+        for role, spec in employee_system.employee_specs.items():
+            roles_data.append({
+                'role': role.value,
+                'base_salary': spec.base_salary,
+                'skill_range': f"{spec.skill_level_min}-{spec.skill_level_max}",
+                'experience_range': f"{spec.experience_years_min}-{spec.experience_years_max}",
+                'training_cost': spec.training_cost,
+                'description': spec.description
+            })
+        
+        return jsonify({
+            'success': True,
+            'roles': roles_data
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/management_service_payment', methods=['POST'])
+def api_management_service_payment():
+    """Process management service payment"""
+    try:
+        data = request.get_json()
+        amount = data.get('amount', 20000)
+        
+        # Get current cash balance
+        conn = sqlite3.connect(db_path, timeout=10.0)
+        cursor = conn.cursor()
+        
+        cursor.execute("SELECT cash_balance FROM airline_finances ORDER BY date DESC LIMIT 1")
+        row = cursor.fetchone()
+        current_cash = row[0] if row else 0.0
+        
+        if current_cash < amount:
+            return jsonify({
+                'success': False,
+                'message': f'Insufficient funds. Need ${amount:,.0f} but only have ${current_cash:,.0f}'
+            }), 400
+        
+        # Process payment
+        new_balance = current_cash - amount
+        cursor.execute('''
+            INSERT INTO airline_finances (date, cash_balance, revenue, expenses, profit_loss, notes)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', (
+            datetime.now().isoformat(),
+            new_balance,
+            0,
+            amount,
+            -amount,
+            'Auto-Management Service Monthly Fee'
+        ))
+        
+        conn.commit()
+        conn.close()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Management service payment processed: ${amount:,.0f}',
+            'new_balance': new_balance
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/pay_salaries', methods=['POST'])
+def api_pay_salaries_alt():
+    """Alternative endpoint for paying salaries (used by auto-management)"""
+    try:
+        total_cost, payment_details = employee_system.pay_monthly_salaries()
+        
+        if total_cost > 0:
+            return jsonify({
+                'success': True,
+                'message': f'Paid ${total_cost:,.0f} in salaries',
+                'total_paid': total_cost,
+                'employees_paid': len(payment_details),
+                'details': payment_details
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': payment_details[0] if payment_details else 'No employees to pay'
+            })
+            
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/airline_finances')
+def api_get_airline_finances():
+    """Get current airline financial status"""
+    try:
+        conn = sqlite3.connect(db_path, timeout=10.0)
+        cursor = conn.cursor()
+        
+        cursor.execute("SELECT cash_balance FROM airline_finances ORDER BY date DESC LIMIT 1")
+        row = cursor.fetchone()
+        cash_balance = row[0] if row else 0.0
+        
+        conn.close()
+        
+        return jsonify({
+            'success': True,
+            'cash_balance': cash_balance
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/airline_name')
+def get_airline_name():
+    """Get airline name from player profile"""
+    try:
+        db_path = config_manager.get_database_path('userdata')
+        with sqlite3.connect(db_path, timeout=10.0) as conn:
+            cursor = conn.cursor()
+            
+            # Get airline name from player profile
+            cursor.execute('SELECT airline_name FROM player_profile WHERE id = 1')
+            result = cursor.fetchone()
+            
+            airline_name = result[0] if result else 'Your Airline'
+            
+            return jsonify({
+                'success': True,
+                'airline_name': airline_name
+            })
+            
+    except Exception as e:
+        print(f"Error getting airline name: {e}")
+        return jsonify({
+            'success': False,
+            'message': str(e)
+        }), 500
+
+@app.route('/api/airline_name', methods=['POST'])
+def update_airline_name():
+    """Update airline name in player profile"""
+    try:
+        data = request.get_json()
+        new_name = data.get('name', '').strip()
+        
+        if not new_name:
+            return jsonify({
+                'success': False,
+                'message': 'Airline name cannot be empty'
+            }), 400
+            
+        if len(new_name) > 50:
+            return jsonify({
+                'success': False,
+                'message': 'Airline name must be 50 characters or less'
+            }), 400
+        
+        db_path = config_manager.get_database_path('userdata')
+        with sqlite3.connect(db_path, timeout=10.0) as conn:
+            cursor = conn.cursor()
+            
+            # Update airline name in player profile
+            cursor.execute('''
+                INSERT OR REPLACE INTO player_profile (id, airline_name, cash_balance)
+                VALUES (1, ?, COALESCE((SELECT cash_balance FROM player_profile WHERE id = 1), 100000000000))
+            ''', (new_name,))
+            
+            conn.commit()
+            
+            return jsonify({
+                'success': True,
+                'message': f'Airline name updated to "{new_name}"',
+                'airline_name': new_name
+            })
+            
+    except Exception as e:
+        print(f"Error updating airline name: {e}")
+        return jsonify({
+            'success': False,
+            'message': str(e)
+        }), 500
 
 if __name__ == '__main__':
     # Start background thread for aircraft updates
