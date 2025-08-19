@@ -43,7 +43,7 @@ def create_enhanced_aircraft_schema(db_path: str):
                 base_airport TEXT DEFAULT NULL,
                 base_airport_cost REAL DEFAULT 0,
                 base_airport_changed_date TEXT,
-                cash_balance REAL DEFAULT 100000000000,
+                cash_balance REAL DEFAULT 50000000,
                 total_aircraft INTEGER DEFAULT 0,
                 total_routes INTEGER DEFAULT 0,
                 reputation_score REAL DEFAULT 50.0,
@@ -331,7 +331,7 @@ def create_enhanced_aircraft_schema(db_path: str):
         cursor.execute('''
             INSERT OR IGNORE INTO player_profile 
             (id, airline_name, base_airport, cash_balance, created_date)
-            VALUES (1, 'Your Airline', NULL, 100000000000, ?)
+            VALUES (1, 'Your Airline', NULL, 50000000, ?)
         ''', (datetime.now().isoformat(),))
         
         

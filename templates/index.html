@@ -88,7 +88,7 @@
                 <button id="toggle-sidebar" class="btn btn-secondary" title="Toggle Panel">
                     <i class="fas fa-bars"></i>
                 </button>
-                <button onclick="startTutorial()" class="btn btn-info" title="Show Tutorial">
+                <button onclick="if(window.tracker) { window.tracker.showTutorial(); }" class="btn btn-info" title="Show Tutorial">
                     <i class="fas fa-question-circle"></i>
                 </button>
                 <button onclick="if(confirm('⚠️ WARNING: This will COMPLETELY RESET your game!\\n\\n• All aircraft will be removed\\n• All financial progress will be lost\\n• Database will be reinitialized\\n• Game will restart like first time\\n\\nAre you absolutely sure you want to continue?')) { if(window.tracker) { window.tracker.resetGame(); } }" class="btn btn-danger" title="Reset Game">
@@ -311,11 +311,8 @@
             <!-- Sidebar -->
             <div id="sidebar" class="sidebar">
                 <div class="sidebar-content">
-                    <!-- Employee Scroll Navigation in Main Sidebar -->
-                    <button class="employee-scroll-btn employee-scroll-up" id="employee-scroll-up">
                         <i class="fas fa-chevron-up"></i>
                     </button>
-                    <button class="employee-scroll-btn employee-scroll-down" id="employee-scroll-down">
                         <i class="fas fa-chevron-down"></i>
                     </button>
                     
@@ -371,7 +368,7 @@
                                 <i class="fas fa-chart-pie"></i> Economics
                             </button>
                             <button class="tab-button" data-tab="marketplace">
-                                <i class="fas fa-shopping-cart"></i> Market
+                                <i class="fas fa-shopping-cart"></i> Aircraft Market
                             </button>
                             <button class="tab-button" data-tab="routes">
                                 <i class="fas fa-route"></i> Routes
@@ -381,12 +378,6 @@
                             </button>
                             <button class="tab-button" data-tab="banking">
                                 <i class="fas fa-university"></i> Bank
-                            </button>
-                            <button class="tab-button" data-tab="newmarket">
-                                <i class="fas fa-store"></i> New Market
-                            </button>
-                            <button class="tab-button" data-tab="employees">
-                                <i class="fas fa-users"></i> Employees
                             </button>
                         </div>
 
@@ -420,9 +411,23 @@
 
                         <!-- Marketplace Tab -->
                         <div id="marketplace-tab" class="tab-content">
-                            <h4><i class="fas fa-shopping-cart"></i> Aircraft Marketplace</h4>
+                            <h4><i class="fas fa-shopping-cart"></i> Aircraft Market</h4>
                             
-                            <div class="marketplace-controls">
+                            <!-- Market Type Toggle -->
+                            <div class="market-type-toggle" style="margin-bottom: 20px;">
+                                <div class="btn-group" role="group">
+                                    <button type="button" id="used-market-btn" class="btn btn-outline-primary active" onclick="switchMarketType('used')">
+                                        <i class="fas fa-shopping-cart"></i> Used Aircraft
+                                    </button>
+                                    <button type="button" id="new-market-btn" class="btn btn-outline-success" onclick="switchMarketType('new')">
+                                        <i class="fas fa-store"></i> New Aircraft
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <!-- Used Market Section -->
+                            <div id="used-market-section">
+                                <div class="marketplace-controls">
                                 <button id="load-marketplace" class="btn btn-primary" onclick="loadMarketplace(true)">
                                     <i class="fas fa-sync"></i> Refresh
                                 </button>
@@ -485,11 +490,27 @@
                                     
                                     <!-- Aircraft Type Filter -->
                                     <div class="col-md-3">
-                                        <label for="filter-aircraft-type" style="font-weight: bold; color: #333;">Aircraft Type</label>
+                                        <label for="filter-aircraft-type" style="font-weight: bold; color: #333;">Aircraft Model</label>
                                         <select id="filter-aircraft-type" class="form-control">
-                                            <option value="">All Types</option>
-                                            <option value="narrow">Narrow Body (&lt;250 seats)</option>
-                                            <option value="wide">Wide Body (≥250 seats)</option>
+                                            <option value="">All Models</option>
+                                            <optgroup label="Airbus">
+                                                <option value="a220">A220 Series</option>
+                                                <option value="a319">A319</option>
+                                                <option value="a320">A320</option>
+                                                <option value="a321">A321</option>
+                                                <option value="a330">A330 Series</option>
+                                                <option value="a340">A340 Series</option>
+                                                <option value="a350">A350 Series</option>
+                                                <option value="a380">A380</option>
+                                                <option value="a390">A390 Ultra</option>
+                                            </optgroup>
+                                            <optgroup label="Boeing">
+                                                <option value="b737">B737 Series</option>
+                                                <option value="b747">B747 Series</option>
+                                                <option value="b767">B767 Series</option>
+                                                <option value="b777">B777 Series</option>
+                                                <option value="b787">B787 Series</option>
+                                            </optgroup>
                                         </select>
                                     </div>
                                 </div>
@@ -498,6 +519,98 @@
                             <!-- Marketplace List -->
                             <div id="marketplace-list" class="marketplace-list">
                                 <div class="no-data">Click "Refresh" to see available aircraft</div>
+                            </div>
+                            </div>
+                            
+                            <!-- New Market Section -->
+                            <div id="new-market-section" style="display: none;">
+                                <div class="new-market-content">
+                                    <p><i class="fas fa-info-circle"></i> <strong>New Aircraft Market</strong> - Purchase brand new aircraft directly from manufacturers</p>
+                                    
+                                    <!-- Market Filters -->
+                                    <div class="market-filters">
+                                        <div class="filter-group">
+                                            <label for="manufacturer-filter">Manufacturer:</label>
+                                            <select id="manufacturer-filter" onchange="applyFilters()">
+                                                <option value="">All Manufacturers</option>
+                                                <option value="Airbus">Airbus</option>
+                                                <option value="Boeing">Boeing</option>
+                                            </select>
+                                        </div>
+                                        <div class="filter-group">
+                                            <label for="category-filter">Aircraft Model:</label>
+                                            <select id="category-filter" onchange="applyFilters()">
+                                                <option value="">All Models</option>
+                                                <option value="A220-100">A220-100</option>
+                                                <option value="A220-300">A220-300</option>
+                                                <option value="A319">A319</option>
+                                                <option value="A320">A320</option>
+                                                <option value="A321">A321</option>
+                                                <option value="A330-200">A330-200</option>
+                                                <option value="A330-300">A330-300</option>
+                                                <option value="A330-900neo">A330-900neo</option>
+                                                <option value="A340-300">A340-300</option>
+                                                <option value="A340-600">A340-600</option>
+                                                <option value="A350-900">A350-900</option>
+                                                <option value="A350-1000">A350-1000</option>
+                                                <option value="A380">A380</option>
+                                                <option value="A390">A390</option>
+                                                <option value="B737-800">B737-800</option>
+                                                <option value="B737-900">B737-900</option>
+                                                <option value="B737 MAX 8">B737 MAX 8</option>
+                                                <option value="B737 MAX 9">B737 MAX 9</option>
+                                                <option value="B747-400">B747-400</option>
+                                                <option value="B747-8">B747-8</option>
+                                                <option value="B767-300ER">B767-300ER</option>
+                                                <option value="B777-200">B777-200</option>
+                                                <option value="B777-200LR">B777-200LR</option>
+                                                <option value="B777-300ER">B777-300ER</option>
+                                                <option value="B777-8">B777-8</option>
+                                                <option value="B777-9">B777-9</option>
+                                                <option value="B787-8">B787-8</option>
+                                                <option value="B787-9">B787-9</option>
+                                                <option value="B787-10">B787-10</option>
+                                            </select>
+                                        </div>
+                                        <div class="filter-group">
+                                            <label for="price-filter">Max Price:</label>
+                                            <select id="price-filter" onchange="applyFilters()">
+                                                <option value="">Any Price</option>
+                                                <option value="100">Under $100M</option>
+                                                <option value="200">Under $200M</option>
+                                                <option value="300">Under $300M</option>
+                                                <option value="500">Under $500M</option>
+                                                <option value="1000">Under $1B</option>
+                                            </select>
+                                        </div>
+                                        <div class="filter-group">
+                                            <button class="btn btn-secondary" onclick="clearAllMarketFilters()">
+                                                <i class="fas fa-eraser"></i> Clear Filters
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Market Actions -->
+                                    <div class="market-actions">
+                                        <button class="btn btn-info" onclick="loadAllAircraft()">
+                                            <i class="fas fa-sync"></i> Load All Aircraft
+                                        </button>
+                                        <button class="btn btn-success" onclick="showPurchaseOptions()">
+                                            <i class="fas fa-shopping-cart"></i> Purchase Aircraft
+                                        </button>
+                                        <button class="btn btn-primary" onclick="compareAircraft()">
+                                            <i class="fas fa-balance-scale"></i> Compare Aircraft
+                                        </button>
+                                    </div>
+
+                                    <!-- Aircraft Market Grid -->
+                                    <div class="aircraft-market-grid" id="aircraft-market-grid">
+                                        <div class="loading-message">
+                                            <i class="fas fa-plane"></i>
+                                            <p>Click "Load All Aircraft" to see available aircraft</p>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
@@ -533,18 +646,28 @@
                                         </div>
                                         <div class="form-group">
                                             <label for="flight-origin-select">Origin Airport:</label>
-                                            <select id="flight-origin-select" required>
-                                                <option value="">Select Origin</option>
-                                            </select>
+                                            <div class="airport-selector-container">
+                                                <select id="flight-origin-country-select" class="country-select" required>
+                                                    <option value="">Select Country</option>
+                                                </select>
+                                                <select id="flight-origin-select" class="airport-select" required disabled>
+                                                    <option value="">Select Airport</option>
+                                                </select>
+                                            </div>
                                         </div>
                                     </div>
                                     
                                     <div class="form-row">
                                         <div class="form-group">
                                             <label for="flight-destination-select">Destination Airport:</label>
-                                            <select id="flight-destination-select" required>
-                                                <option value="">Select Destination</option>
-                                            </select>
+                                            <div class="airport-selector-container">
+                                                <select id="flight-destination-country-select" class="country-select" required>
+                                                    <option value="">Select Country</option>
+                                                </select>
+                                                <select id="flight-destination-select" class="airport-select" required disabled>
+                                                    <option value="">Select Airport</option>
+                                                </select>
+                                            </div>
                                         </div>
                                         <div class="form-group">
                                             <label for="flight-passengers">Passengers:</label>
@@ -723,197 +846,10 @@
                             </div>
                         </div>
 
-                        <!-- New Market Tab -->
-                        <div id="newmarket-tab" class="tab-content">
-                            <div class="tab-header">
-                                <h4><i class="fas fa-store"></i> New Aircraft Market</h4>
-                                <button class="btn btn-warning btn-instructions" onclick="showMarketInstructions()">
-                                    <i class="fas fa-question-circle"></i> Instructions
-                                </button>
-                            </div>
-                            
-                            <!-- Market Filters -->
-                            <div class="market-filters">
-                                <div class="filter-group">
-                                    <label for="manufacturer-filter">Manufacturer:</label>
-                                    <select id="manufacturer-filter" onchange="applyFilters()">
-                                        <option value="">All Manufacturers</option>
-                                        <option value="Airbus">Airbus</option>
-                                        <option value="Boeing">Boeing</option>
-                                    </select>
-                                </div>
-                                <div class="filter-group">
-                                    <label for="category-filter">Aircraft Model:</label>
-                                    <select id="category-filter" onchange="applyFilters()">
-                                        <option value="">All Models</option>
-                                        <option value="A220-100">A220-100</option>
-                                        <option value="A220-300">A220-300</option>
-                                        <option value="A319">A319</option>
-                                        <option value="A320">A320</option>
-                                        <option value="A321">A321</option>
-                                        <option value="A330-200">A330-200</option>
-                                        <option value="A330-300">A330-300</option>
-                                        <option value="A330-900neo">A330-900neo</option>
-                                        <option value="A340-300">A340-300</option>
-                                        <option value="A340-600">A340-600</option>
-                                        <option value="A350-900">A350-900</option>
-                                        <option value="A350-1000">A350-1000</option>
-                                        <option value="A380">A380</option>
-                                        <option value="A390">A390</option>
-                                        <option value="B737-800">B737-800</option>
-                                        <option value="B737-900">B737-900</option>
-                                        <option value="B737 MAX 8">B737 MAX 8</option>
-                                        <option value="B737 MAX 9">B737 MAX 9</option>
-                                        <option value="B747-400">B747-400</option>
-                                        <option value="B747-8">B747-8</option>
-                                        <option value="B767-300ER">B767-300ER</option>
-                                        <option value="B777-200">B777-200</option>
-                                        <option value="B777-200LR">B777-200LR</option>
-                                        <option value="B777-300ER">B777-300ER</option>
-                                        <option value="B777-8">B777-8</option>
-                                        <option value="B777-9">B777-9</option>
-                                        <option value="B787-8">B787-8</option>
-                                        <option value="B787-9">B787-9</option>
-                                        <option value="B787-10">B787-10</option>
-                                    </select>
-                                </div>
-                                <div class="filter-group">
-                                    <label for="price-filter">Max Price:</label>
-                                    <select id="price-filter" onchange="applyFilters()">
-                                        <option value="">Any Price</option>
-                                        <option value="100">Under $100M</option>
-                                        <option value="200">Under $200M</option>
-                                        <option value="300">Under $300M</option>
-                                        <option value="500">Under $500M</option>
-                                        <option value="1000">Under $1B</option>
-                                    </select>
-                                </div>
-                                <div class="filter-group">
-                                    <label for="age-filter">Max Age:</label>
-                                    <select id="age-filter" onchange="applyFilters()">
-                                        <option value="">Any Age</option>
-                                        <option value="5">Under 5 years</option>
-                                        <option value="10">Under 10 years</option>
-                                        <option value="15">Under 15 years</option>
-                                        <option value="20">Under 20 years</option>
-                                        <option value="25">Under 25 years</option>
-                                        <option value="30">Under 30 years</option>
-                                    </select>
-                                </div>
-                                <div class="filter-group">
-                                    <button class="btn btn-secondary" onclick="clearAllMarketFilters()">
-                                        <i class="fas fa-eraser"></i> Clear Filters
-                                    </button>
-                                </div>
-                            </div>
 
-                            <!-- Market Actions -->
-                            <div class="market-actions">
-                                <button class="btn btn-info" onclick="loadAllAircraft()">
-                                    <i class="fas fa-sync"></i> Load All Aircraft
-                                </button>
-                                <button class="btn btn-success" onclick="showPurchaseOptions()">
-                                    <i class="fas fa-shopping-cart"></i> Purchase Aircraft
-                                </button>
-                                <button class="btn btn-primary" onclick="compareAircraft()">
-                                    <i class="fas fa-balance-scale"></i> Compare Aircraft
-                                </button>
-                            </div>
 
-                            <!-- Aircraft Market Grid -->
-                            <div class="aircraft-market-grid" id="aircraft-market-grid">
-                                <div class="loading-message">
-                                    <i class="fas fa-plane"></i>
-                                    <p>Click "Load All Aircraft" to see available aircraft</p>
-                                </div>
-                            </div>
-                        </div>
 
-                        <!-- Employees Tab -->
-                        <div id="employees-tab" class="tab-content">
-                            <div class="tab-header">
-                                <h4><i class="fas fa-users"></i> Employee Management</h4>
-                                <button class="btn btn-info btn-instructions" onclick="showEmployeeInstructions()">
-                                    <i class="fas fa-question-circle"></i> Instructions
-                                </button>
-                            </div>
 
-                            <!-- Employee Statistics -->
-                            <div class="employee-stats-grid">
-                                <div class="stat-card">
-                                    <div class="stat-header">
-                                        <i class="fas fa-users"></i>
-                                        <span>Total Employees</span>
-                                    </div>
-                                    <div class="stat-value" id="total-employees">0</div>
-                                </div>
-                                <div class="stat-card">
-                                    <div class="stat-header">
-                                        <i class="fas fa-dollar-sign"></i>
-                                        <span>Monthly Payroll</span>
-                                    </div>
-                                    <div class="stat-value" id="monthly-payroll">$0</div>
-                                </div>
-                                <div class="stat-card">
-                                    <div class="stat-header">
-                                        <i class="fas fa-smile"></i>
-                                        <span>Avg Satisfaction</span>
-                                    </div>
-                                    <div class="stat-value" id="avg-satisfaction">0%</div>
-                                </div>
-                                <div class="stat-card">
-                                    <div class="stat-header">
-                                        <i class="fas fa-chart-line"></i>
-                                        <span>Avg Productivity</span>
-                                    </div>
-                                    <div class="stat-value" id="avg-productivity">0%</div>
-                                </div>
-                            </div>
-
-                            <!-- Employee Actions -->
-                            <div class="employee-actions">
-                                <button class="btn btn-success" onclick="showHireDialog()">
-                                    <i class="fas fa-user-plus"></i> Hire Employee
-                                </button>
-                                <button class="btn btn-primary" onclick="payAllSalaries()">
-                                    <i class="fas fa-money-check-alt"></i> Pay Monthly Salaries
-                                </button>
-                                <button class="btn btn-secondary" onclick="showCrewRequirements()">
-                                    <i class="fas fa-users-cog"></i> Crew Requirements
-                                </button>
-                                <div class="auto-management-switch" style="margin-left: 10px; display: inline-flex; align-items: center; gap: 10px;">
-                                    <span style="color: #fff; font-weight: 500;">
-                                        <i class="fas fa-cogs"></i> Auto-Management ($20,000/month)
-                                    </span>
-                                    <label class="switch">
-                                        <input type="checkbox" id="autoManagementToggle" onchange="toggleManagementService()">
-                                        <span class="slider"></span>
-                                    </label>
-                                </div>
-                                <button class="btn btn-warning" onclick="loadEmployeeData()">
-                                    <i class="fas fa-sync"></i> Refresh
-                                </button>
-                            </div>
-
-                            <!-- Employee List -->
-                            <div class="employee-list-container">
-                                <div class="employee-list" id="employee-list">
-                                    <div class="loading-message">
-                                        <i class="fas fa-users"></i>
-                                        <p>Click "Refresh" to load employee data</p>
-                                    </div>
-                                </div>
-                                
-                                <!-- Scroll Indicator -->
-                                <div class="employee-scroll-indicator" id="employee-scroll-indicator">
-                                    <div class="employee-scroll-thumb" id="employee-scroll-thumb"></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
 
         <!-- Legend -->
         <div id="legend" class="legend" style="display: none;">
@@ -1511,7 +1447,6 @@
     <script src="{{ url_for('static', filename='js/flight_simulator_tutorial.js') }}"></script>
     <script src="{{ url_for('static', filename='js/enhanced_aircraft_management.js') }}"></script>
     <script src="{{ url_for('static', filename='js/banking_and_market.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/employee_management.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

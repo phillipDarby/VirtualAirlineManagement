@@ -731,8 +731,8 @@ class AircraftTracker {
         
         // Update header controls - show cash balance instead of net worth
         const cashBalanceElement = document.getElementById('net-worth');
-        console.log(`💰 Updating cash balance: $${economics.cash_balance.toFixed(1)}M (from economics.cash_balance: ${economics.cash_balance})`);
-        cashBalanceElement.textContent = `$${economics.cash_balance.toFixed(1)}M`;
+        console.log(`💰 Updating cash balance: $${economics.cash_balance.toLocaleString()} (from economics.cash_balance: ${economics.cash_balance})`);
+        cashBalanceElement.textContent = `$${Math.round(economics.cash_balance).toLocaleString()}.00`;
         cashBalanceElement.className = 'net-worth-amount ' + (economics.cash_balance >= 250 ? 'positive' : (economics.cash_balance >= 100 ? 'neutral' : 'negative'));
         
         const cashFlowElement = document.getElementById('cash-flow');
@@ -748,13 +748,6 @@ class AircraftTracker {
             fleetCountElement.textContent = `${fleetSize} aircraft`;
         }
         
-        // Update employee count in the employees tab
-        const employeeCountElement = document.getElementById('total-employees');
-        if (employeeCountElement) {
-            const employeeCount = economics.employee_count || 0;
-            console.log(`👥 Updating employee count: ${employeeCount} employees (from economics.employee_count: ${economics.employee_count})`);
-            employeeCountElement.textContent = employeeCount;
-        }
 
         // Update economics tab financial metrics
         if (document.getElementById('monthly-revenue')) {
@@ -1005,8 +998,8 @@ class AircraftTracker {
                 const manufacturerEl = document.getElementById('filter-manufacturer');
                 const aircraftTypeEl = document.getElementById('filter-aircraft-type');
                 
-                if (minPriceEl && minPriceEl.value) params.append('min_price', parseFloat(minPriceEl.value) * 1000000);
-                if (maxPriceEl && maxPriceEl.value) params.append('max_price', parseFloat(maxPriceEl.value) * 1000000);
+                if (minPriceEl && minPriceEl.value) params.append('min_price', parseFloat(minPriceEl.value));
+                if (maxPriceEl && maxPriceEl.value) params.append('max_price', parseFloat(maxPriceEl.value));
                 if (minAgeEl && minAgeEl.value) params.append('min_age', minAgeEl.value);
                 if (maxAgeEl && maxAgeEl.value) params.append('max_age', maxAgeEl.value);
                 if (minRangeEl && minRangeEl.value) params.append('min_range', minRangeEl.value);
@@ -1083,7 +1076,7 @@ class AircraftTracker {
                 <p><strong>Capacity:</strong> ${capacityText} passengers</p>
                 <p><strong>Range:</strong> ${(plane.range || 3200).toLocaleString()} nm</p>
                 <p><strong>Age:</strong> ${(plane.age || 0).toFixed(1)} years</p>
-                <p class="price"><strong>Price:</strong> $${(plane.price || 100).toFixed(1)}M</p>
+                <p class="price"><strong>Price:</strong> $${((plane.price || 100) * 1000000).toLocaleString()}.00</p>
                 <div class="aircraft-actions">
                     <button class="btn btn-success" onclick="tracker.purchaseAircraft('${aircraftId}', 'CASH')">
                         💰 Buy
@@ -2253,9 +2246,9 @@ class AircraftTracker {
                         <p><strong>Model:</strong> ${aircraft.airframeIcao || aircraft.model || 'A321'}</p>
                         <p><strong>Location:</strong> ${aircraft.logLocation || aircraft.location || 'JFK'}</p>
                         <p><strong>Status:</strong> ${aircraft.status || 'Active'}</p>
-                        ${aircraft.purchase_price ? `<p><strong>Value:</strong> $${aircraft.purchase_price.toFixed(1)}M</p>` : ''}
-                        ${aircraft.current_value ? `<p><strong>Current Value:</strong> $${aircraft.current_value.toFixed(1)}M</p>` : ''}
-                        ${aircraft.monthly_payment ? `<p><strong>Monthly Payment:</strong> $${aircraft.monthly_payment.toFixed(1)}k</p>` : ''}
+                        ${aircraft.purchase_price ? `<p><strong>Value:</strong> $${(aircraft.purchase_price * 1000000).toLocaleString()}.00</p>` : ''}
+                        ${aircraft.current_value ? `<p><strong>Current Value:</strong> $${(aircraft.current_value * 1000000).toLocaleString()}.00</p>` : ''}
+                        ${aircraft.monthly_payment ? `<p><strong>Monthly Payment:</strong> $${(aircraft.monthly_payment * 1000).toLocaleString()}.00</p>` : ''}
                         ${hasRoutes ? `<p><strong>Routes:</strong> ${aircraft.route_assignments.length} assigned</p>` : ''}
                     </div>
                     <div class="fleet-actions">
@@ -4581,15 +4574,27 @@ function updateTabNavigationState() {
 function showGameInstructions() {
     alert(`✈️ VIRTUAL AIRLINE MANAGEMENT - GAME INSTRUCTIONS ✈️
 
-🎯 OBJECTIVE:
-Build and manage a global airline empire starting with $100B capital. Purchase aircraft, hire crew, and operate profitable routes across 66 airports worldwide.
+🎯 OBJECTIVE (UPDATED):
+Build and manage a global airline empire starting with $50M capital (reduced for realistic challenge). Purchase aircraft, hire crew, and operate profitable routes across 125 airports in 43 countries worldwide.
 
-🛫 GETTING STARTED:
-1. Visit the MARKET tab to purchase your first aircraft
-2. Go to EMPLOYEES tab and enable Auto-Management ($20,000/month)
-3. Auto-Management will request approval to hire required crew
-4. Navigate to FLEET tab and create flights between airports
-5. Monitor your finances in the ECONOMICS tab
+🛫 GETTING STARTED (NEW FEATURES):
+1. Visit the AIRCRAFT MARKET tab - now unified with Used/New toggle buttons
+2. Choose "Used Aircraft" for budget deals or "New Aircraft" for pristine condition
+4. Navigate to FLEET tab and create flights using new country-first selection
+5. Monitor your finances in the ECONOMICS tab - cash management is critical!
+
+🌍 NEW: COUNTRY-FIRST AIRPORT SELECTION:
+• Like Airline Manager 4: Select Country → Select Airport
+• 125 airports organized by 43 countries across 8 continents
+• Color-coded by region: Europe (blue), North America (yellow), Asia (red)
+• Continent grouping: Europe, North America, Asia, Africa, South America, Oceania, Middle East
+
+🛒 NEW: UNIFIED AIRCRAFT MARKET:
+• Combined Used and New aircraft markets in single tab
+• Toggle between "Used Aircraft" (second-hand deals) and "New Aircraft" (factory fresh)
+• Advanced filtering by manufacturer (Airbus/Boeing), model, price range
+• Used market: varied conditions and competitive prices
+• New market: premium aircraft direct from manufacturers
 
 ✈️ AIRCRAFT-SPECIFIC CREW SYSTEM:
 • Each aircraft type requires SPECIFIC certified crew
@@ -4598,50 +4603,112 @@ Build and manage a global airline empire starting with $100B capital. Purchase a
 • B777 needs B777 Family Pilots & Ground Crew
 • Different aircraft = Different crew requirements & costs
 
-🤖 HR APPROVAL SYSTEM:
+👥 IMPROVED EMPLOYEE MANAGEMENT:
 • Auto-Management analyzes your fleet and requests permission to hire
 • Each request shows: Position, Justification, Costs, Fleet Analysis
 • You approve or reject each hiring decision
-• Click OK to hire, Cancel to reject
 
-💰 FINANCIAL MANAGEMENT:
-• Monitor cash flow and aircraft profitability
+💰 FINANCIAL MANAGEMENT (MORE CHALLENGING):
+• Starting cash reduced to $50M - every decision matters!
+• Monitor cash flow and aircraft profitability carefully
 • Larger aircraft = Higher crew costs + More revenue potential
 • Consider training costs when diversifying fleet
 • Type-rating training ranges from $20K-$75K per pilot
 
-🗺️ FLIGHT OPERATIONS:
-• Create flights manually in the FLEET tab
-• Choose routes based on aircraft range and capacity
-• Monitor flight progress on the real-time map
+🗺️ ENHANCED FLIGHT OPERATIONS:
+• Create flights manually using country-first airport selection
+• Choose from 7,715+ realistic commercial routes
+• Monitor flight progress on real-time map with great circle paths
+• Trans-Pacific routing with proper longitude wrapping
 • Different viewing modes: 2D, 3D, Globe, Flight Simulator
-
-📊 CREW REQUIREMENTS BY AIRCRAFT:
-• Regional (CRJ, ERJ): 2+1 Pilots, 1-2 Cabin, 2 Ground
-• Narrow Body (A320, B737): 2+1 Pilots, 3-5 Cabin, 3-4 Ground  
-• Wide Body (B777, A350): 3+2 Pilots, 7-12 Cabin, 5-7 Ground
-• Super Jumbo (A380): 4+3 Pilots, 16 Cabin, 8 Ground
 
 🎮 CONTROLS:
 • ⚡ Time Speed: Accelerate game time (up to 10,000x)
 • 🗺️ Map Styles: Streets, Satellite, 3D Terrain, Globe
 • ✈️ Flight Simulator: Full Cesium integration with WASD controls
-• 📊 Crew Requirements: Detailed breakdown of staff needs
+• 🌍 Country Selection: Continental organization for easy navigation
 
-💡 STRATEGIC TIPS:
-• Start with narrow-body aircraft (A320, B737) for lower crew costs
-• Enable Auto-Management early for efficient crew hiring
-• Diversify routes but consider pilot training costs
-• Monitor the "Crew Requirements" button for staffing analysis
-• Super-jumbo aircraft (A380, B747) require elite crews and high costs
+💰 EXTREME BANKING SYSTEM (NEW!):
+• NEVER borrow money unless absolutely necessary!
+• Interest rate: 50% PER HOUR (not annual) - $1000 becomes $1500 in 1 hour
+• Example: Borrow $100M → After 24 hours = $6.3 TRILLION debt!
+• Bankruptcy trigger: >$1000M debt + $0 cash = AUTOMATIC GAME RESET
+• Banking tab: Apply for loans, make payments, check bankruptcy status
+• Pro tip: Only use loans for emergency aircraft purchases with immediate ROI
+
+💡 STRATEGIC TIPS (UPDATED FOR $100B START + EXTREME BANKING):
+• Start with 2-3 wide-body aircraft for high-revenue long-haul routes
+• AVOID LOANS AT ALL COSTS - 50% hourly interest will bankrupt you instantly
+• Focus on profitable transcontinental routes (LAX-LHR, JFK-NRT)
+• Aircraft have no crew requirements - pure profit optimization
+• Monitor cash flow constantly - bankruptcy happens FAST with loans
+• Use the Economics tab to track flight profitability
+• Sell unprofitable aircraft immediately to maintain liquidity
 
 🎯 SUCCESS METRICS:
-• Build a profitable airline with positive cash flow
-• Expand to multiple aircraft types and international routes  
-• Manage crew costs effectively while maintaining operations
-• Achieve airline tycoon status with a global fleet
+• Survive the initial cash crunch and achieve profitability
+• Build sustainable positive cash flow before fleet expansion
+• Master the new country-based airport selection system
+• Expand to international routes across all 8 continents
+• Achieve airline tycoon status with smart financial management
+
+🆕 LATEST FEATURES SUMMARY:
+• $100B starting capital for building aviation empire
+• Enhanced Aircraft Management: Manual flight control with real-time tracking
+• 66 major airports with great circle navigation and trans-Pacific wrapping
+• EXTREME Banking System: 50% hourly interest + bankruptcy at >$1000M debt
+• NO Employee Management: Aircraft operate without crew requirements
+• Airport-specific aircraft values with regional pricing variations
+• Real-time flight progress with cancellation capability
+• Base airport selection with monthly costs and maintenance benefits
 
 Good luck building your aviation empire! 🌍✈️`);
+}
+
+// Market switching function
+function switchMarketType(marketType) {
+    const usedBtn = document.getElementById('used-market-btn');
+    const newBtn = document.getElementById('new-market-btn');
+    const usedSection = document.getElementById('used-market-section');
+    const newSection = document.getElementById('new-market-section');
+    
+    if (marketType === 'used') {
+        // Show used market
+        usedBtn.classList.add('active');
+        usedBtn.classList.remove('btn-outline-primary');
+        usedBtn.classList.add('btn-primary');
+        
+        newBtn.classList.remove('active');
+        newBtn.classList.remove('btn-success');
+        newBtn.classList.add('btn-outline-success');
+        
+        usedSection.style.display = 'block';
+        newSection.style.display = 'none';
+        
+        // Auto-refresh used market if empty
+        const marketplaceList = document.getElementById('marketplace-list');
+        if (marketplaceList && marketplaceList.innerHTML.includes('Click "Refresh"')) {
+            loadMarketplace(true);
+        }
+    } else if (marketType === 'new') {
+        // Show new market
+        newBtn.classList.add('active');
+        newBtn.classList.remove('btn-outline-success');
+        newBtn.classList.add('btn-success');
+        
+        usedBtn.classList.remove('active');
+        usedBtn.classList.remove('btn-primary');
+        usedBtn.classList.add('btn-outline-primary');
+        
+        usedSection.style.display = 'none';
+        newSection.style.display = 'block';
+        
+        // Auto-load new aircraft if not loaded
+        const marketGrid = document.getElementById('aircraft-market-grid');
+        if (marketGrid && marketGrid.innerHTML.includes('Click "Load All Aircraft"')) {
+            loadAllAircraft();
+        }
+    }
 }
 
 // Make functions globally available
@@ -4649,3 +4716,4 @@ window.editAirlineName = editAirlineName;
 window.loadAirlineName = loadAirlineName;
 window.updateTabNavigationState = updateTabNavigationState;
 window.showGameInstructions = showGameInstructions;
+window.switchMarketType = switchMarketType;

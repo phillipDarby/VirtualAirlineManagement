@@ -215,16 +215,18 @@ class BankingSystem:
         if amount <= 0:
             return False, "Loan amount must be positive", None
         
-        # Calculate interest rate based on amount and collateral
-        base_rate = 0.08  # 8% base annual rate
-        if collateral_type:
-            base_rate -= 0.02  # 2% discount for collateral
-        if amount > 100000000:  # $100M+
-            base_rate -= 0.01  # 1% discount for large loans
+        # EXTREME HIGH-INTEREST RATE SYSTEM: 50% per hour
+        # $1000 borrowed becomes $1500 in 1 hour
+        hourly_rate = 0.50  # 50% per hour
         
-        # Calculate monthly payment
-        monthly_rate = base_rate / 12
-        monthly_payment = amount * (monthly_rate * (1 + monthly_rate)**term_months) / ((1 + monthly_rate)**term_months - 1)
+        # Calculate what the loan will be worth after 1 hour
+        # For display purposes, show monthly payment but actual interest compounds hourly
+        hours_in_month = 24 * 30  # 720 hours per month
+        monthly_multiplier = (1 + hourly_rate) ** hours_in_month
+        monthly_payment = amount * monthly_multiplier / term_months  # Spread over loan term
+        
+        # Store hourly rate in database (convert to decimal for storage)
+        base_rate = hourly_rate  # Store as hourly rate, not annual
         
         loan_id = str(uuid.uuid4())
         now = datetime.now()
@@ -255,7 +257,7 @@ class BankingSystem:
                                    amount, f"Loan disbursement: ${amount:,.2f} at {base_rate*100:.2f}% APR")
             
             conn.commit()
-            return True, f"Loan approved! ${amount:,.2f} at {base_rate*100:.2f}% APR, Monthly payment: ${monthly_payment:,.2f}", loan_id
+            return True, f"Loan approved! ${amount:,.2f} at {base_rate*100:.2f}% PER HOUR (EXTREME RATE!), Monthly payment: ${monthly_payment:,.2f}", loan_id
             
         except Exception as e:
             conn.rollback()
@@ -327,6 +329,123 @@ class BankingSystem:
             conn.close()
     
     # Interest and Maintenance
+    def apply_hourly_loan_interest(self) -> Dict:
+        """Apply extreme hourly interest to all active loans (50% per hour)"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        interest_summary = {"loans_updated": 0, "total_interest": 0.0}
+        
+        try:
+            # Get all active loans
+            cursor.execute("SELECT * FROM loans WHERE status = ?", (LoanStatus.ACTIVE.value,))
+            loans = cursor.fetchall()
+            
+            for loan in loans:
+                loan_id, principal, remaining_balance, hourly_rate, monthly_payment, start_date, end_date, status, collateral_type, collateral_value = loan
+                
+                if remaining_balance > 0:
+                    # Apply 50% hourly interest
+                    hourly_interest = remaining_balance * hourly_rate
+                    new_balance = remaining_balance + hourly_interest
+                    
+                    # Update loan balance
+                    cursor.execute('''
+                        UPDATE loans 
+                        SET remaining_balance = ?
+                        WHERE id = ?
+                    ''', (new_balance, loan_id))
+                    
+                    self._record_transaction(cursor, None, loan_id, TransactionType.INTEREST_CHARGED,
+                                           hourly_interest, f"Hourly interest: {hourly_rate*100:.1f}% per hour")
+                    
+                    interest_summary["loans_updated"] += 1
+                    interest_summary["total_interest"] += hourly_interest
+            
+            conn.commit()
+            
+            # Check for bankruptcy after applying interest
+            is_bankrupt, bankruptcy_message = self.check_bankruptcy()
+            if is_bankrupt:
+                interest_summary["bankruptcy_triggered"] = True
+                interest_summary["bankruptcy_message"] = bankruptcy_message
+                # Note: We don't auto-declare bankruptcy here, let the frontend handle it
+            else:
+                interest_summary["bankruptcy_triggered"] = False
+            
+            return interest_summary
+            
+        except Exception as e:
+            conn.rollback()
+            raise e
+        finally:
+            conn.close()
+    
+    def check_bankruptcy(self) -> tuple[bool, str]:
+        """Check if player is bankrupt (loans >$1000M and cash = $0)"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        try:
+            # Get total outstanding loan balance
+            cursor.execute('''
+                SELECT SUM(remaining_balance) 
+                FROM loans 
+                WHERE status = ?
+            ''', (LoanStatus.ACTIVE.value,))
+            
+            total_debt_row = cursor.fetchone()
+            total_debt = total_debt_row[0] if total_debt_row and total_debt_row[0] else 0.0
+            
+            # Get current cash balance
+            cursor.execute("SELECT cash_balance FROM player_profile WHERE id = 1")
+            cash_row = cursor.fetchone()
+            current_cash = cash_row[0] if cash_row else 0.0
+            
+            # Check bankruptcy conditions: >$1000M debt AND $0 cash
+            if total_debt > 1000.0 and current_cash <= 0.0:
+                return True, f"BANKRUPTCY! Outstanding loans: ${total_debt:,.0f}M with $0 cash remaining"
+            
+            return False, f"Financial status OK - Debt: ${total_debt:,.0f}M, Cash: ${current_cash:,.0f}M"
+            
+        except Exception as e:
+            return False, f"Error checking bankruptcy: {str(e)}"
+        finally:
+            conn.close()
+    
+    def declare_bankruptcy(self) -> tuple[bool, str]:
+        """Declare bankruptcy and reset the game"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        try:
+            # Mark all loans as defaulted
+            cursor.execute('''
+                UPDATE loans 
+                SET status = ? 
+                WHERE status = ?
+            ''', (LoanStatus.DEFAULTED.value, LoanStatus.ACTIVE.value))
+            
+            # Reset player cash to starting amount
+            cursor.execute('''
+                UPDATE player_profile 
+                SET cash_balance = 50000000
+                WHERE id = 1
+            ''', ())
+            
+            # Record bankruptcy transaction
+            self._record_transaction(cursor, None, None, TransactionType.WITHDRAWAL,
+                                   0, "BANKRUPTCY DECLARED - Game Reset")
+            
+            conn.commit()
+            return True, "Bankruptcy declared! All loans defaulted. Game reset with $50M starting cash."
+            
+        except Exception as e:
+            conn.rollback()
+            return False, f"Failed to declare bankruptcy: {str(e)}"
+        finally:
+            conn.close()
+            
     def calculate_daily_interest(self) -> Dict:
         """Calculate and apply daily interest to all accounts"""
         conn = sqlite3.connect(self.db_path)

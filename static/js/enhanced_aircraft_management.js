@@ -605,7 +605,7 @@ class EnhancedAircraftManager {
             
             const sellingPrice = priceData.selling_price;
             
-            if (!confirm(`Sell ${aircraft.registration} for $${(sellingPrice / 1000000).toFixed(1)}M?`)) {
+            if (!confirm(`Sell ${aircraft.registration} for $${sellingPrice.toLocaleString()}.00?`)) {
                 return;
             }
             
@@ -834,7 +834,8 @@ class EnhancedAircraftManager {
             
             if (data.success) {
                 this.airports = data.airports;
-                this.populateDestinationSelect();
+                // Load country-organized airports for enhanced selection
+                await this.loadAirportsByCountry();
             }
         } catch (error) {
             console.error('Error loading airports for flights:', error);
@@ -903,7 +904,124 @@ class EnhancedAircraftManager {
         }
     }
     
+    async loadAirportsByCountry() {
+        try {
+            const response = await fetch('/api/airports_by_country');
+            const data = await response.json();
+            
+            if (data.success) {
+                this.airportsByCountry = data.airports_by_country;
+                this.populateCountrySelects();
+                console.log(`✈️ Loaded ${data.total_airports} airports from ${data.total_countries} countries`);
+            } else {
+                console.error('Failed to load airports by country:', data.message);
+                // Fallback to original system
+                this.populateDestinationSelect();
+            }
+        } catch (error) {
+            console.error('Error loading airports by country:', error);
+            // Fallback to original system
+            this.populateDestinationSelect();
+        }
+    }
+
+    populateCountrySelects() {
+        const originCountrySelect = document.getElementById('flight-origin-country-select');
+        const destinationCountrySelect = document.getElementById('flight-destination-country-select');
+        
+        if (!this.airportsByCountry) {
+            console.warn('No airports by country data available');
+            return;
+        }
+        
+        // Clear existing options
+        originCountrySelect.innerHTML = '<option value="">Select Country</option>';
+        destinationCountrySelect.innerHTML = '<option value="">Select Country</option>';
+        
+        // Create country options organized by continent
+        const continents = Object.keys(this.airportsByCountry).sort();
+        
+        continents.forEach(continent => {
+            const countries = this.airportsByCountry[continent];
+            const countryNames = Object.keys(countries).sort();
+            
+            if (countryNames.length > 0) {
+                // Add continent header (optgroup)
+                const originOptgroup = document.createElement('optgroup');
+                originOptgroup.label = `${continent} (${countryNames.length} countries)`;
+                
+                const destinationOptgroup = document.createElement('optgroup');
+                destinationOptgroup.label = `${continent} (${countryNames.length} countries)`;
+                
+                countryNames.forEach(country => {
+                    const airportCount = countries[country].length;
+                    
+                    // Origin country option
+                    const originOption = document.createElement('option');
+                    originOption.value = `${continent}|${country}`;
+                    originOption.textContent = `${country} (${airportCount} airports)`;
+                    originOption.setAttribute('data-continent', continent);
+                    originOptgroup.appendChild(originOption);
+                    
+                    // Destination country option
+                    const destinationOption = document.createElement('option');
+                    destinationOption.value = `${continent}|${country}`;
+                    destinationOption.textContent = `${country} (${airportCount} airports)`;
+                    destinationOption.setAttribute('data-continent', continent);
+                    destinationOptgroup.appendChild(destinationOption);
+                });
+                
+                originCountrySelect.appendChild(originOptgroup);
+                destinationCountrySelect.appendChild(destinationOptgroup);
+            }
+        });
+        
+        // Add event listeners for country selection
+        originCountrySelect.addEventListener('change', () => {
+            this.populateAirportSelect('origin', originCountrySelect.value);
+        });
+        
+        destinationCountrySelect.addEventListener('change', () => {
+            this.populateAirportSelect('destination', destinationCountrySelect.value);
+        });
+    }
+
+    populateAirportSelect(type, countryValue) {
+        const airportSelect = document.getElementById(`flight-${type}-select`);
+        
+        // Reset and disable airport select
+        airportSelect.innerHTML = '<option value="">Select Airport</option>';
+        airportSelect.disabled = !countryValue;
+        
+        if (!countryValue || !this.airportsByCountry) {
+            return;
+        }
+        
+        // Parse country value (format: "continent|country")
+        const [continent, country] = countryValue.split('|');
+        
+        if (this.airportsByCountry[continent] && this.airportsByCountry[continent][country]) {
+            const airports = this.airportsByCountry[continent][country];
+            
+            // Sort airports by name
+            airports.sort((a, b) => a.name.localeCompare(b.name));
+            
+            // Add airport options
+            airports.forEach(airport => {
+                const option = document.createElement('option');
+                option.value = airport.icao;
+                option.textContent = `${airport.icao} - ${airport.name}, ${airport.city}`;
+                option.title = `${airport.name} (${airport.city}, ${airport.country}) - Hub: ${airport.hub_size}`;
+                airportSelect.appendChild(option);
+            });
+            
+            // Enable the airport select
+            airportSelect.disabled = false;
+        }
+    }
+
     populateDestinationSelect() {
+        // Legacy fallback method
         const select = document.getElementById('flight-destination-select');
         select.innerHTML = '<option value="">Select Destination</option>';
         

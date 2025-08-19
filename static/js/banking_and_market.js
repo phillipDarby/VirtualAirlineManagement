@@ -58,12 +58,15 @@ async function createBankAccount() {
 }
 
 async function applyForLoan() {
-    const amount = prompt("How much do you want to borrow?", "1000000");
-    const loanAmount = parseFloat(amount);
+    const amount = prompt("How much do you want to borrow? (in millions, e.g., 50 = $50M)", "50");
+    const loanAmountInMillions = parseFloat(amount);
     
-    if (!loanAmount || loanAmount <= 0) {
+    if (!loanAmountInMillions || loanAmountInMillions <= 0) {
         return;
     }
+    
+    // Convert millions to actual dollars for database storage
+    const loanAmount = loanAmountInMillions * 1000000;
     
     // Simplified - use default values for other parameters
     const termMonths = 60; // Default 5 years
@@ -629,7 +632,7 @@ function loadAllAircraft() {
         
         const passengerDisplay = specs.passengers >= 999999999 ? "1M" : specs.passengers.toLocaleString();
         const rangeDisplay = specs.range >= 999999999 ? "15,000 nm" : `${specs.range.toLocaleString()} nm`;
-        const priceDisplay = `$${specs.price.toLocaleString()}M`;
+        const priceDisplay = `$${(specs.price * 1000000).toLocaleString()}.00`;
         const priceUSD = specs.price * 1000000; // Convert millions to actual price
         
         aircraftHTML += `
@@ -722,7 +725,7 @@ function showAircraftDetails(model) {
 👥 Passenger Capacity: ${passengerDisplay}
 🌍 Maximum Range: ${rangeDisplay}
 ⚡ Cruise Speed: ${specs.speed} knots
-💰 Purchase Price: $${specs.price.toLocaleString()} Million
+💰 Purchase Price: $${(specs.price * 1000000).toLocaleString()}.00
 
 ${specialFeatures}
 
@@ -737,7 +740,7 @@ Aircraft: ${specs.manufacturer} ${model}
 Category: ${specs.category}
 Passengers: ${specs.passengers >= 999999999 ? "UNLIMITED" : specs.passengers.toLocaleString()}
 Range: ${specs.range >= 999999999 ? "UNLIMITED nm" : specs.range.toLocaleString() + " nm"}
-Price: $${(price / 1000000).toLocaleString()} Million
+Price: $${price.toLocaleString()}.00
 
 Do you want to purchase this aircraft?`);
     
@@ -773,7 +776,7 @@ Do you want to purchase this aircraft?`);
 ${specs.manufacturer} ${model} has been delivered to your base airport!
 
 ✅ Aircraft ID: ${data.aircraft_id || model + '-' + Date.now()}
-✅ Cost: $${(price / 1000000).toLocaleString()} Million
+✅ Cost: $${price.toLocaleString()}.00
 ✅ Status: Ready for operations
 
 Check your Fleet tab to see your new aircraft!`);

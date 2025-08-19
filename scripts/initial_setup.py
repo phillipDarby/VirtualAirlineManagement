@@ -192,7 +192,7 @@ def create_initial_database(db_path: str):
             CREATE TABLE IF NOT EXISTS airline_finances (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
-                cash_balance REAL DEFAULT 300000000,
+                cash_balance REAL DEFAULT 50000000,
                 revenue REAL DEFAULT 0,
                 expenses REAL DEFAULT 0,
                 profit_loss REAL DEFAULT 0,
@@ -310,7 +310,7 @@ def create_initial_database(db_path: str):
             VALUES (?, ?, ?, ?, ?, ?)
         ''', (
             datetime.now().isoformat(),
-            300000000,  # $300M starting cash - reasonable for airline tycoon
+            50000000,  # $50M starting cash - more challenging and realistic
             0, 0, 0,
             "Initial airline setup"
         ))
