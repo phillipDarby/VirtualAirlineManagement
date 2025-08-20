@@ -181,4 +181,13 @@ pyrightconfig.json
 stkp_va
 __init__.py
 VirtualAirlineManagement.code-workspace
+
+# Game database files - user data should not be tracked
+*.db
+userdata.db
+userdata.db-journal
+airline_game.db
 config.ini
+
+# Claude Code local configuration
+.claude/settings.local.json

@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>✈️ Virtual Airline Management - Real-Time Flight Tracking</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- MapTiler SDK CSS (required for Globe Mode) -->
+    <link href="https://cdn.maptiler.com/maptiler-sdk-js/v3.2.0/maptiler-sdk.css" rel="stylesheet" />
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Controls Panel -->
+        <div class="controls-panel">
+            <div class="control-group">
+                <label for="time-speed">⚡</label>
+                <select id="time-speed">
+                    <option value="0.05">0.05x</option>
+                    <option value="0.1">0.1x</option>
+                    <option value="0.5">0.5x</option>
+                    <option value="1" selected>1x</option>
+                    <option value="5">5x</option>
+                    <option value="10">10x</option>
+                    <option value="20">20x</option>
+                    <option value="50">50x</option>
+                    <option value="100">100x</option>
+                    <option value="200">200x</option>
+                    <option value="1000">1000x</option>
+                    <option value="10000">10000x</option>
+                    <option value="100000">100000x</option>
+                    <option value="1000000">1000000x</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label><i class="fas fa-money-bill-wave"></i></label>
+                <span id="net-worth" class="net-worth-amount">$0.0M</span>
+            </div>
+            
+            <div class="control-group">
+                <label><i class="fas fa-plane"></i></label>
+                <span id="fleet-count">0 aircraft</span>
+            </div>
+            
+            <div class="control-group">
+                <label><i class="fas fa-wifi"></i></label>
+                <span id="connection-status" class="status disconnected">Connected</span>
+            </div>
+            
+            <div class="control-group">
+                <button id="toggle-routes" class="btn btn-secondary" title="Toggle Your Routes">
+                    <i class="fas fa-route"></i>
+                </button>
+            </div>
+            
+            
+            
+            <div class="control-group">
+                <button id="toggle-legend" class="btn btn-secondary" title="Toggle Legend">
+                    <i class="fas fa-list-ul"></i>
+                </button>
+            </div>
+            
+            <div class="control-group">
+                <label for="map-style"><i class="fas fa-map"></i></label>
+                <select id="map-style" title="Map Style">
+                    <option value="streets-v2">Streets</option>
+                    <option value="satellite">Satellite</option>
+                    <option value="basic-v2">Basic</option>
+                    <option value="bright-v2">Bright</option>
+                    <option value="outdoor-v2">Outdoor</option>
+                    <option value="winter-v2">Winter</option>
+                    <option value="openstreetmap">OpenStreetMap</option>
+                    <option value="dark">Dark (Custom)</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <button id="toggle-sidebar" class="btn btn-secondary" title="Toggle Panel">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <button onclick="if(window.tracker) { window.tracker.showTutorial(); }" class="btn btn-info" title="Show Tutorial">
+                    <i class="fas fa-question-circle"></i>
+                </button>
+                <button onclick="if(confirm('⚠️ WARNING: This will COMPLETELY RESET your game!\\n\\n• All aircraft will be removed\\n• All financial progress will be lost\\n• Database will be reinitialized\\n• Game will restart like first time\\n\\nAre you absolutely sure you want to continue?')) { if(window.tracker) { window.tracker.resetGame(); } }" class="btn btn-danger" title="Reset Game">
+                    <i class="fas fa-redo"></i>
+                </button>
+            </div>
+            
+            <div class="control-group">
+                <button id="help-tutorial" class="btn btn-secondary" title="Help Tutorial">
+                    <i class="fas fa-question-circle"></i>
+                </button>
+            </div>
+            
+            <div class="control-group help-corner">
+                <button id="help-instructions" class="btn btn-info" title="Game Instructions" onclick="showGameInstructions()">
+                    <i class="fas fa-question"></i>
+                </button>
+            </div>
+            
+            
+            
+            <div class="control-group">
+                <div class="dropdown">
+                    <button class="btn btn-warning dropdown-toggle" type="button" id="flight-simulator-dropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Flight Simulator (Full Screen)">
+                        <i class="fas fa-fighter-jet"></i> Flight Simulator
+                    </button>
+                    <div class="dropdown-menu" aria-labelledby="flight-simulator-dropdown">
+                        <a class="dropdown-item" href="#" data-city="manhattan" data-lon="-73.9851" data-lat="40.7589" data-alt="3000">
+                            <i class="fas fa-building"></i> Manhattan, NYC
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="los-angeles" data-lon="-118.2437" data-lat="34.0522" data-alt="3000">
+                            <i class="fas fa-film"></i> Los Angeles, CA
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="paris" data-lon="2.3522" data-lat="48.8566" data-alt="3000">
+                            <i class="fas fa-monument"></i> Paris, France
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="tokyo" data-lon="139.6503" data-lat="35.6762" data-alt="3000">
+                            <i class="fas fa-torii-gate"></i> Tokyo, Japan
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="london" data-lon="-0.1276" data-lat="51.5074" data-alt="3000">
+                            <i class="fas fa-crown"></i> London, UK
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="beijing" data-lon="116.4074" data-lat="39.9042" data-alt="3000">
+                            <i class="fas fa-dragon"></i> Beijing, China
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="sydney" data-lon="151.2093" data-lat="-33.8688" data-alt="3000">
+                            <i class="fas fa-sailboat"></i> Sydney, Australia
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="dubai" data-lon="55.2708" data-lat="25.2048" data-alt="3000">
+                            <i class="fas fa-mosque"></i> Dubai, UAE
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="rio" data-lon="-43.1729" data-lat="-22.9068" data-alt="3000">
+                            <i class="fas fa-mountain"></i> Rio de Janeiro, Brazil
+                        </a>
+                        <a class="dropdown-item" href="#" data-city="cairo" data-lon="31.2357" data-lat="30.0444" data-alt="3000">
+                            <i class="fas fa-pyramid"></i> Cairo, Egypt
+                        </a>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="control-group">
+                <button id="reset-game" class="btn btn-warning" title="Reset Game (Start Fresh)" onclick="if(confirm('⚠️ WARNING: This will COMPLETELY RESET your game!\\n\\n• All aircraft will be removed\\n• All financial progress will be lost\\n• Database will be reinitialized\\n• Game will restart like first time\\n\\nAre you absolutely sure you want to continue?')) { if(window.tracker) { window.tracker.resetGame(); } }">
+                    <i class="fas fa-redo"></i>
+                </button>
+            </div>
+            
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Map Container (Always Visible) -->
+            <div id="map" class="map-container">
+                <!-- Map Mode Controls -->
+                <div class="map-mode-controls">
+                    <button id="toggle-globe-mode" class="btn btn-secondary">
+                        <i class="fas fa-globe"></i> Globe Mode
+                    </button>
+                    <button id="toggle-2d-map" class="btn btn-secondary active" style="display: none;">
+                        <i class="fas fa-map"></i> 2D Map
+                    </button>
+                </div>
+            </div>
+            
+            
+            <!-- Globe Flight Mode Viewer -->
+            <div id="globe-flight-viewer" class="globe-flight-viewer" style="display: none;">
+                <div id="globe-flight-container" class="globe-flight-container">
+                    <div class="globe-loading">
+                        <i class="fas fa-spinner fa-spin"></i> Loading Globe Flight Mode...
+                    </div>
+                </div>
+                <!-- Globe Exit Button -->
+                <div class="globe-exit">
+                    <button id="exit-globe-mode" class="btn btn-danger">
+                        <i class="fas fa-times"></i> Exit Globe Mode
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Cesium Flight Simulator (separate from 3D Flight Mode) -->
+            <div id="cesium-flight-simulator" class="cesium-flight-simulator" style="display: none;">
+                <div id="cesium-container" class="cesium-container">
+                    <div class="cesium-loading">
+                        <i class="fas fa-spinner fa-spin"></i> Loading Cesium Flight Simulator...
+                    </div>
+                </div>
+                
+                <!-- Flight Simulator HUD and Controls -->
+                <div id="toolbar">
+                    <table class="infoPanel">
+                        <tbody>
+                            <tr>
+                                <td>Heading</td>
+                                <td><span id="heading"></span>°</td>
+                            </tr>
+                            <tr>
+                                <td>Pitch</td>
+                                <td><span id="pitch"></span>°</td>
+                            </tr>
+                            <tr>
+                                <td>Roll</td>
+                                <td><span id="roll"></span>°</td>
+                            </tr>
+                            <tr>
+                                <td>Speed</td>
+                                <td><span id="speed"></span> m/s</td>
+                            </tr>
+                            <tr>
+                                <td>Following aircraft</td>
+                                <td><input id="fromBehind" type="checkbox"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Flight Controls Instructions -->
+                <div id="flight-controls" class="flight-controls-panel">
+                    <h4><i class="fas fa-gamepad"></i> Flight Controls</h4>
+                    <div class="controls-section">
+                        <div class="control-group">
+                            <div class="control-category">
+                                <strong>🚀 Acceleration</strong>
+                                <ul>
+                                    <li><kbd>W</kbd> - Accelerate forward (hold for continuous)</li>
+                                    <li><kbd>S</kbd> - Decelerate/brake (hold for continuous)</li>
+                                </ul>
+                            </div>
+                            <div class="control-category">
+                                <strong>✈️ Flight Controls</strong>
+                                <ul>
+                                    <li><kbd>↑</kbd> - Pitch up</li>
+                                    <li><kbd>↓</kbd> - Pitch down</li>
+                                    <li><kbd>←</kbd> - Turn left</li>
+                                    <li><kbd>→</kbd> - Turn right</li>
+                                </ul>
+                            </div>
+                            <div class="control-category">
+                                <strong>🎛️ Advanced</strong>
+                                <ul>
+                                    <li><kbd>Shift</kbd> + <kbd>↑↓</kbd> - Instant speed change</li>
+                                    <li><kbd>Shift</kbd> + <kbd>←→</kbd> - Roll aircraft</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="speed-info">
+                        <small><i class="fas fa-info-circle"></i> Speed range: 1-200 m/s | 🚀 = Accelerating | 🛑 = Braking</small>
+                    </div>
+                </div>
+                
+                <!-- Cesium Exit Button -->
+                <div class="cesium-exit">
+                    <button id="exit-cesium-mode" class="btn btn-danger">
+                        <i class="fas fa-times"></i> Exit Flight Simulator
+                    </button>
+                </div>
+                
+                <!-- Crash Modal -->
+                <div id="crash-modal" class="crash-modal" style="display: none;">
+                    <div class="crash-modal-content">
+                        <div class="crash-icon">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </div>
+                        <h2>AIRCRAFT CRASHED!</h2>
+                        <p>Your aircraft has collided with terrain or buildings.</p>
+                        <div class="crash-buttons">
+                            <button id="restart-flight" class="btn btn-warning">
+                                <i class="fas fa-redo"></i> Restart Flight
+                            </button>
+                            <button id="exit-after-crash" class="btn btn-danger">
+                                <i class="fas fa-times"></i> Exit Simulator
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Info Panel -->
+            <div id="info-panel" class="info-panel" style="display: none;">
+                <div class="info-panel-header">
+                    <h3 id="info-panel-title">Information</h3>
+                    <button id="close-info-panel" class="btn btn-secondary">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="info-panel-content">
+                    <div id="info-panel-image" class="info-panel-image">
+                        <img id="info-image" src="" alt="" style="display: none;">
+                        <div id="image-loading" class="image-loading">
+                            <i class="fas fa-spinner fa-spin"></i> Loading image...
+                        </div>
+                    </div>
+                    <div id="info-panel-details" class="info-panel-details">
+                        <!-- Details will be populated by JavaScript -->
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Sidebar -->
+            <div id="sidebar" class="sidebar">
+                <div class="sidebar-content">
+                        <i class="fas fa-chevron-up"></i>
+                    </button>
+                        <i class="fas fa-chevron-down"></i>
+                    </button>
+                    
+                    <!-- Airline Name Panel -->
+                    <div class="airline-name-panel">
+                        <div class="airline-name-display" onclick="editAirlineName()">
+                            <i class="fas fa-plane-departure"></i>
+                            <span id="airline-name-text">Your Airline</span>
+                            <i class="fas fa-edit edit-icon"></i>
+                        </div>
+                    </div>
+
+                    <!-- Flight Statistics -->
+                    <div class="stats-panel">
+                        <h3><i class="fas fa-chart-line"></i> Live Statistics</h3>
+                        <div class="stats-grid">
+                            <div class="stat-item">
+                                <div class="stat-value" id="total-flights">0</div>
+                                <div class="stat-label">Active Flights</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value" id="departing-flights">0</div>
+                                <div class="stat-label">Departing</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value" id="enroute-flights">0</div>
+                                <div class="stat-label">En Route</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value" id="arriving-flights">0</div>
+                                <div class="stat-label">Arriving</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Management Tabs -->
+                    <div class="tabs-container">
+                        <div class="tabs-nav-arrows left" id="tabs-nav-left" style="display: none;">
+                            <button class="tabs-nav-arrow" id="tabs-scroll-left">
+                                <i class="fas fa-chevron-left"></i>
+                            </button>
+                        </div>
+                        <div class="tabs-nav-arrows right" id="tabs-nav-right" style="display: none;">
+                            <button class="tabs-nav-arrow" id="tabs-scroll-right">
+                                <i class="fas fa-chevron-right"></i>
+                            </button>
+                        </div>
+                        <div class="tabs" id="tabs-container">
+                            <button class="tab-button active" data-tab="flights">
+                                <i class="fas fa-plane"></i> Flights
+                            </button>
+                            <button class="tab-button" data-tab="economics">
+                                <i class="fas fa-chart-pie"></i> Economics
+                            </button>
+                            <button class="tab-button" data-tab="marketplace">
+                                <i class="fas fa-shopping-cart"></i> Aircraft Market
+                            </button>
+                            <button class="tab-button" data-tab="routes">
+                                <i class="fas fa-route"></i> Routes
+                            </button>
+                            <button class="tab-button" data-tab="fleet">
+                                <i class="fas fa-list"></i> Fleet
+                            </button>
+                            <button class="tab-button" data-tab="banking">
+                                <i class="fas fa-university"></i> Bank
+                            </button>
+                        </div>
+
+                        <!-- Flights Tab -->
+                        <div id="flights-tab" class="tab-content active">
+                            <h4><i class="fas fa-plane"></i> Active Flights</h4>
+                            <div class="camera-control-info">
+                                <p><i class="fas fa-info-circle"></i> <strong>Camera Control:</strong> Click any flight below to lock camera to that aircraft. Click again to unlock (free camera).</p>
+                            </div>
+                            <div id="flights-list" class="flights-list">
+                                <div class="no-data">No active flights</div>
+                            </div>
+                        </div>
+
+                        <!-- Economics Tab -->
+                        <div id="economics-tab" class="tab-content">
+                            <h4><i class="fas fa-chart-pie"></i> Flight P&L Analysis</h4>
+                            
+                            <!-- Flight History P&L -->
+                            <div class="flight-history-pnl">
+                                <div class="pnl-controls">
+                                    <button id="refresh-flight-history" class="btn btn-primary">
+                                        <i class="fas fa-sync"></i> Refresh P&L
+                                    </button>
+                                </div>
+                                <div id="flight-history-list" class="flight-history-list">
+                                    <div class="no-data">No completed flights yet. Complete flights to see P&L analysis.</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Marketplace Tab -->
+                        <div id="marketplace-tab" class="tab-content">
+                            <h4><i class="fas fa-shopping-cart"></i> Aircraft Market</h4>
+                            
+                            <!-- Market Type Toggle -->
+                            <div class="market-type-toggle" style="margin-bottom: 20px;">
+                                <div class="btn-group" role="group">
+                                    <button type="button" id="used-market-btn" class="btn btn-outline-primary active" onclick="switchMarketType('used')">
+                                        <i class="fas fa-shopping-cart"></i> Used Aircraft
+                                    </button>
+                                    <button type="button" id="new-market-btn" class="btn btn-outline-success" onclick="switchMarketType('new')">
+                                        <i class="fas fa-store"></i> New Aircraft
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <!-- Used Market Section -->
+                            <div id="used-market-section">
+                                <div class="marketplace-controls">
+                                <button id="load-marketplace" class="btn btn-primary" onclick="loadMarketplace(true)">
+                                    <i class="fas fa-sync"></i> Refresh
+                                </button>
+                                
+                                <button id="apply-filters" class="btn btn-secondary" onclick="loadMarketplace(false)" style="margin-left: 10px;">
+                                    <i class="fas fa-filter"></i> Apply Filters
+                                </button>
+                                
+                                <button id="clear-filters" class="btn btn-outline-secondary" onclick="clearMarketplaceFilters()" style="margin-left: 5px;">
+                                    <i class="fas fa-times"></i> Clear
+                                </button>
+                            </div>
+                            
+                            <!-- Filter Controls -->
+                            <div class="marketplace-filters" style="margin-bottom: 20px; padding: 15px; background: #f8f9fa; border-radius: 8px; border: 1px solid #dee2e6;">
+                                <h6><i class="fas fa-filter"></i> Filters</h6>
+                                
+                                <div class="row" style="margin-bottom: 10px;">
+                                    <!-- Price Filters -->
+                                    <div class="col-md-3">
+                                        <label for="filter-min-price" style="font-weight: bold; color: #333;">Min Price ($M)</label>
+                                        <input type="number" id="filter-min-price" class="form-control" placeholder="e.g. 50" min="0" step="1">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="filter-max-price" style="font-weight: bold; color: #333;">Max Price ($M)</label>
+                                        <input type="number" id="filter-max-price" class="form-control" placeholder="e.g. 500" min="0" step="1">
+                                    </div>
+                                    
+                                    <!-- Age Filters -->
+                                    <div class="col-md-3">
+                                        <label for="filter-min-age" style="font-weight: bold; color: #333;">Min Age (years)</label>
+                                        <input type="number" id="filter-min-age" class="form-control" placeholder="e.g. 0" min="0" max="50">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="filter-max-age" style="font-weight: bold; color: #333;">Max Age (years)</label>
+                                        <input type="number" id="filter-max-age" class="form-control" placeholder="e.g. 20" min="0" max="50">
+                                    </div>
+                                </div>
+                                
+                                <div class="row" style="margin-bottom: 10px;">
+                                    <!-- Range Filters -->
+                                    <div class="col-md-3">
+                                        <label for="filter-min-range" style="font-weight: bold; color: #333;">Min Range (nm)</label>
+                                        <input type="number" id="filter-min-range" class="form-control" placeholder="e.g. 3000" min="0" step="100">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="filter-max-range" style="font-weight: bold; color: #333;">Max Range (nm)</label>
+                                        <input type="number" id="filter-max-range" class="form-control" placeholder="e.g. 8000" min="0" step="100">
+                                    </div>
+                                    
+                                    <!-- Manufacturer Filter -->
+                                    <div class="col-md-3">
+                                        <label for="filter-manufacturer" style="font-weight: bold; color: #333;">Manufacturer</label>
+                                        <select id="filter-manufacturer" class="form-control">
+                                            <option value="">All Manufacturers</option>
+                                            <option value="airbus">Airbus</option>
+                                            <option value="boeing">Boeing</option>
+                                        </select>
+                                    </div>
+                                    
+                                    <!-- Aircraft Type Filter -->
+                                    <div class="col-md-3">
+                                        <label for="filter-aircraft-type" style="font-weight: bold; color: #333;">Aircraft Model</label>
+                                        <select id="filter-aircraft-type" class="form-control">
+                                            <option value="">All Models</option>
+                                            <optgroup label="Airbus">
+                                                <option value="a220">A220 Series</option>
+                                                <option value="a319">A319</option>
+                                                <option value="a320">A320</option>
+                                                <option value="a321">A321</option>
+                                                <option value="a330">A330 Series</option>
+                                                <option value="a340">A340 Series</option>
+                                                <option value="a350">A350 Series</option>
+                                                <option value="a380">A380</option>
+                                                <option value="a390">A390 Ultra</option>
+                                            </optgroup>
+                                            <optgroup label="Boeing">
+                                                <option value="b737">B737 Series</option>
+                                                <option value="b747">B747 Series</option>
+                                                <option value="b767">B767 Series</option>
+                                                <option value="b777">B777 Series</option>
+                                                <option value="b787">B787 Series</option>
+                                            </optgroup>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Marketplace List -->
+                            <div id="marketplace-list" class="marketplace-list">
+                                <div class="no-data">Click "Refresh" to see available aircraft</div>
+                            </div>
+                            </div>
+                            
+                            <!-- New Market Section -->
+                            <div id="new-market-section" style="display: none;">
+                                <div class="new-market-content">
+                                    <p><i class="fas fa-info-circle"></i> <strong>New Aircraft Market</strong> - Purchase brand new aircraft directly from manufacturers</p>
+                                    
+                                    <!-- Market Filters -->
+                                    <div class="market-filters">
+                                        <div class="filter-group">
+                                            <label for="manufacturer-filter">Manufacturer:</label>
+                                            <select id="manufacturer-filter" onchange="applyFilters()">
+                                                <option value="">All Manufacturers</option>
+                                                <option value="Airbus">Airbus</option>
+                                                <option value="Boeing">Boeing</option>
+                                            </select>
+                                        </div>
+                                        <div class="filter-group">
+                                            <label for="category-filter">Aircraft Model:</label>
+                                            <select id="category-filter" onchange="applyFilters()">
+                                                <option value="">All Models</option>
+                                                <option value="A220-100">A220-100</option>
+                                                <option value="A220-300">A220-300</option>
+                                                <option value="A319">A319</option>
+                                                <option value="A320">A320</option>
+                                                <option value="A321">A321</option>
+                                                <option value="A330-200">A330-200</option>
+                                                <option value="A330-300">A330-300</option>
+                                                <option value="A330-900neo">A330-900neo</option>
+                                                <option value="A340-300">A340-300</option>
+                                                <option value="A340-600">A340-600</option>
+                                                <option value="A350-900">A350-900</option>
+                                                <option value="A350-1000">A350-1000</option>
+                                                <option value="A380">A380</option>
+                                                <option value="A390">A390</option>
+                                                <option value="B737-800">B737-800</option>
+                                                <option value="B737-900">B737-900</option>
+                                                <option value="B737 MAX 8">B737 MAX 8</option>
+                                                <option value="B737 MAX 9">B737 MAX 9</option>
+                                                <option value="B747-400">B747-400</option>
+                                                <option value="B747-8">B747-8</option>
+                                                <option value="B767-300ER">B767-300ER</option>
+                                                <option value="B777-200">B777-200</option>
+                                                <option value="B777-200LR">B777-200LR</option>
+                                                <option value="B777-300ER">B777-300ER</option>
+                                                <option value="B777-8">B777-8</option>
+                                                <option value="B777-9">B777-9</option>
+                                                <option value="B787-8">B787-8</option>
+                                                <option value="B787-9">B787-9</option>
+                                                <option value="B787-10">B787-10</option>
+                                            </select>
+                                        </div>
+                                        <div class="filter-group">
+                                            <label for="price-filter">Max Price:</label>
+                                            <select id="price-filter" onchange="applyFilters()">
+                                                <option value="">Any Price</option>
+                                                <option value="100">Under $100M</option>
+                                                <option value="200">Under $200M</option>
+                                                <option value="300">Under $300M</option>
+                                                <option value="500">Under $500M</option>
+                                                <option value="1000">Under $1B</option>
+                                            </select>
+                                        </div>
+                                        <div class="filter-group">
+                                            <button class="btn btn-secondary" onclick="clearAllMarketFilters()">
+                                                <i class="fas fa-eraser"></i> Clear Filters
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Market Actions -->
+                                    <div class="market-actions">
+                                        <button class="btn btn-info" onclick="loadAllAircraft()">
+                                            <i class="fas fa-sync"></i> Load All Aircraft
+                                        </button>
+                                        <button class="btn btn-success" onclick="showPurchaseOptions()">
+                                            <i class="fas fa-shopping-cart"></i> Purchase Aircraft
+                                        </button>
+                                        <button class="btn btn-primary" onclick="compareAircraft()">
+                                            <i class="fas fa-balance-scale"></i> Compare Aircraft
+                                        </button>
+                                    </div>
+
+                                    <!-- Aircraft Market Grid -->
+                                    <div class="aircraft-market-grid" id="aircraft-market-grid">
+                                        <div class="loading-message">
+                                            <i class="fas fa-plane"></i>
+                                            <p>Click "Load All Aircraft" to see available aircraft</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Routes Tab -->
+                        <div id="routes-tab" class="tab-content">
+                            <h4><i class="fas fa-route"></i> Manual Flight Control</h4>
+                            
+                            <!-- Base Airport Selection -->
+                            <div class="base-airport-section">
+                                <h5><i class="fas fa-home"></i> Base Airport</h5>
+                                <div class="base-airport-info">
+                                    <span id="current-base-airport">Loading...</span>
+                                    <button id="change-base-airport" class="btn btn-secondary btn-sm">
+                                        <i class="fas fa-edit"></i> Change
+                                    </button>
+                                </div>
+                                <div class="base-airport-cost">
+                                    Monthly Cost: $<span id="base-airport-cost">0</span>
+                                </div>
+                            </div>
+
+                            <!-- Flight Control Section -->
+                            <div class="flight-control-section">
+                                <h5><i class="fas fa-plane-departure"></i> Create Manual Flight</h5>
+                                
+                                <form id="manual-flight-form" class="manual-flight-form">
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="flight-aircraft-select">Aircraft:</label>
+                                            <select id="flight-aircraft-select" required>
+                                                <option value="">Select Aircraft</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="flight-origin-select">Origin Airport:</label>
+                                            <div class="airport-selector-container">
+                                                <select id="flight-origin-country-select" class="country-select" required>
+                                                    <option value="">Select Country</option>
+                                                </select>
+                                                <select id="flight-origin-select" class="airport-select" required disabled>
+                                                    <option value="">Select Airport</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="flight-destination-select">Destination Airport:</label>
+                                            <div class="airport-selector-container">
+                                                <select id="flight-destination-country-select" class="country-select" required>
+                                                    <option value="">Select Country</option>
+                                                </select>
+                                                <select id="flight-destination-select" class="airport-select" required disabled>
+                                                    <option value="">Select Airport</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="flight-passengers">Passengers:</label>
+                                            <input type="number" id="flight-passengers" min="0" max="500" value="150" required placeholder="Select aircraft first">
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="flight-ticket-price">Ticket Price ($):</label>
+                                            <input type="number" id="flight-ticket-price" min="50" max="100000" value="200" step="10" required placeholder="Dynamic pricing based on distance">
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Flight Analysis -->
+                                    <div class="flight-analysis" id="flight-analysis" style="display: none;">
+                                        <h6><i class="fas fa-calculator"></i> Flight Analysis</h6>
+                                        <div class="analysis-metrics">
+                                            <div class="analysis-item">
+                                                <span class="analysis-label">Distance:</span>
+                                                <span class="analysis-value" id="flight-distance">0 nm</span>
+                                            </div>
+                                            <div class="analysis-item">
+                                                <span class="analysis-label">Flight Time:</span>
+                                                <span class="analysis-value" id="flight-duration">0h 0m</span>
+                                            </div>
+                                            <div class="analysis-item">
+                                                <span class="analysis-label">Fuel Required:</span>
+                                                <span class="analysis-value" id="fuel-required">0 gal</span>
+                                            </div>
+                                            <div class="analysis-item">
+                                                <span class="analysis-label">Total Revenue:</span>
+                                                <span class="analysis-value" id="flight-revenue">$0</span>
+                                            </div>
+                                            <div class="analysis-item">
+                                                <span class="analysis-label">Estimated Profit:</span>
+                                                <span class="analysis-value" id="flight-profit">$0</span>
+                                            </div>
+                                        </div>
+                                        <div class="flight-feasibility" id="flight-feasibility">
+                                            Select aircraft and route for analysis
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="form-actions">
+                                        <button type="submit" id="create-flight-btn" class="btn btn-primary">
+                                            <i class="fas fa-plane-departure"></i> Create Flight
+                                        </button>
+                                        <button type="button" id="clear-flight-form" class="btn btn-secondary">
+                                            <i class="fas fa-times"></i> Clear
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                            
+                            <!-- Route Memory & Bulk Operations -->
+                            <div class="route-memory-section">
+                                <h5><i class="fas fa-memory"></i> Route Memory & Bulk Operations</h5>
+                                <div class="route-memory-controls">
+                                    <button id="start-all-parked-flights" class="btn btn-success">
+                                        <i class="fas fa-rocket"></i> Start All Parked Flights
+                                    </button>
+                                    <button id="show-parked-aircraft" class="btn btn-info">
+                                        <i class="fas fa-list"></i> Show Aircraft with Routes
+                                    </button>
+                                </div>
+                                <div id="route-memory-status" class="route-memory-status">
+                                    <div class="no-data">Click "Show Aircraft with Routes" to see aircraft ready for bulk start</div>
+                                </div>
+                            </div>
+                            
+                            <!-- Active flights are now shown in the dedicated "Flights" tab -->
+
+                            <!-- Available Aircraft -->
+                            <div class="available-aircraft-section">
+                                <h5><i class="fas fa-plane"></i> Available Aircraft</h5>
+                                <div id="available-aircraft-list" class="available-aircraft-list">
+                                    <div class="no-data">Loading aircraft...</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Fleet Tab -->
+                        <div id="fleet-tab" class="tab-content">
+                            <h4><i class="fas fa-list"></i> Fleet Management</h4>
+
+                            <!-- Fleet Summary -->
+                            <div class="fleet-summary">
+                                <div class="summary-item">
+                                    <i class="fas fa-plane"></i>
+                                    <span>Total Aircraft: <span id="total-aircraft">0</span></span>
+                                </div>
+                                <div class="summary-item">
+                                    <i class="fas fa-parking"></i>
+                                    <span>Parked: <span id="parked-aircraft">0</span></span>
+                                </div>
+                                <div class="summary-item">
+                                    <i class="fas fa-plane-departure"></i>
+                                    <span>Flying: <span id="flying-aircraft">0</span></span>
+                                </div>
+                                <div class="summary-item">
+                                    <i class="fas fa-gas-pump"></i>
+                                    <span>Avg Fuel: <span id="average-fuel">0%</span></span>
+                                </div>
+                            </div>
+                            
+                            <!-- Fleet List -->
+                            <div id="fleet-list" class="enhanced-fleet-list">
+                                <div class="no-data">Loading enhanced fleet...</div>
+                            </div>
+                        </div>
+
+                        <!-- Banking Tab -->
+                        <div id="banking-tab" class="tab-content">
+                            <div class="tab-header">
+                                <h4><i class="fas fa-university"></i> Banking System</h4>
+                                <button class="btn btn-warning btn-instructions" onclick="showBankingInstructions()">
+                                    <i class="fas fa-question-circle"></i> Instructions
+                                </button>
+                            </div>
+                            
+                            <!-- Quick Actions -->
+                            <div class="banking-actions">
+                                <button class="btn btn-primary" onclick="createBankAccount()">
+                                    <i class="fas fa-plus"></i> Create Account
+                                </button>
+                                <button class="btn btn-success" onclick="applyForLoan()">
+                                    <i class="fas fa-hand-holding-usd"></i> Apply for Loan
+                                </button>
+                                <button class="btn btn-info" onclick="loadBankingData()">
+                                    <i class="fas fa-sync"></i> Refresh
+                                </button>
+                            </div>
+
+                            <!-- Banking Summary -->
+                            <div class="banking-summary">
+                                <div class="bank-stats">
+                                    <div class="stat-card">
+                                        <i class="fas fa-piggy-bank"></i>
+                                        <div>
+                                            <span class="stat-label">Total Savings</span>
+                                            <span class="stat-value" id="total-savings">$0</span>
+                                        </div>
+                                    </div>
+                                    <div class="stat-card">
+                                        <i class="fas fa-money-bill-wave"></i>
+                                        <div>
+                                            <span class="stat-label">Active Loans</span>
+                                            <span class="stat-value" id="active-loans">0</span>
+                                        </div>
+                                    </div>
+                                    <div class="stat-card">
+                                        <i class="fas fa-percent"></i>
+                                        <div>
+                                            <span class="stat-label">Avg Interest</span>
+                                            <span class="stat-value" id="avg-interest">0%</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Bank Accounts -->
+                            <div class="bank-section">
+                                <h5><i class="fas fa-university"></i> Bank Accounts</h5>
+                                <div id="bank-accounts-list" class="accounts-list">
+                                    <div class="no-data">No bank accounts yet</div>
+                                </div>
+                            </div>
+
+                            <!-- Loans -->
+                            <div class="bank-section">
+                                <h5><i class="fas fa-file-contract"></i> Loans</h5>
+                                <div id="loans-list" class="loans-list">
+                                    <div class="no-data">No loans yet</div>
+                                </div>
+                            </div>
+                        </div>
+
+
+
+
+
+
+        <!-- Legend -->
+        <div id="legend" class="legend" style="display: none;">
+            <h4>Legend</h4>
+            <div class="legend-section">
+                <div class="legend-item">
+                    <i class="fas fa-circle" style="color: #3388ff;"></i> Airports
+                </div>
+                <div class="legend-item">
+                    <i class="fas fa-plane" style="color: green;"></i> Departing
+                </div>
+                <div class="legend-item">
+                    <i class="fas fa-plane" style="color: red;"></i> En Route
+                </div>
+                <div class="legend-item">
+                    <i class="fas fa-plane" style="color: orange;"></i> Arriving
+                </div>
+                <div class="legend-item">
+                    <i class="fas fa-parking" style="color: #FFC107;"></i> Parked
+                </div>
+            </div>
+            <div class="legend-section ai-routes-legend">
+                <div class="legend-title">AI Competitor Routes</div>
+                <div class="legend-item">
+                    <i class="fas fa-minus" style="color: #FF4444;"></i> Aggressive Strategy
+                </div>
+                <div class="legend-item">
+                    <i class="fas fa-minus" style="color: #9C27B0;"></i> Premium Strategy
+                </div>
+                <div class="legend-item">
+                    <i class="fas fa-minus" style="color: #FF9800;"></i> Budget Strategy
+                </div>
+                <div class="legend-item">
+                    <i class="fas fa-minus" style="color: #2196F3;"></i> Balanced Strategy
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tutorial Popup -->
+        <div id="tutorial-overlay" class="tutorial-overlay" style="display: none;">
+            <div class="tutorial-popup">
+                <div class="tutorial-header">
+                    <div class="tutorial-progress">
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="tutorial-progress"></div>
+                        </div>
+                        <span class="step-counter" id="step-counter">1 / 8</span>
+                    </div>
+                    <button id="skip-tutorial" class="btn btn-secondary tutorial-skip">
+                        <i class="fas fa-times"></i> Skip Tutorial
+                    </button>
+                </div>
+                
+                <div class="tutorial-content">
+                    <div class="tutorial-step active" data-step="1">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-plane-departure"></i>
+                        </div>
+                        <h2>Welcome to Virtual Airline Management!</h2>
+                        <p>Transform from a startup airline into a global aviation empire. Manage your fleet, optimize routes, and navigate real-world challenges in this comprehensive airline tycoon simulation.</p>
+                        <div class="tutorial-features">
+                            <div class="feature-item">
+                                <i class="fas fa-shopping-cart"></i>
+                                <span>Buy & lease aircraft</span>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-route"></i>
+                                <span>Plan profitable routes</span>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-chart-pie"></i>
+                                <span>Track detailed economics</span>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-video"></i>
+                                <span>Follow flights with smart camera</span>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-chart-line"></i>
+                                <span>Maximize $250M starting capital</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="tutorial-step" data-step="2">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-map-marked-alt"></i>
+                        </div>
+                        <h2>Understanding the Map</h2>
+                        <p>Your command center shows real-time flight operations across the globe. Here's what you'll see:</p>
+                        <div class="map-legend-tutorial">
+                            <div class="legend-demo">
+                                <div class="legend-row">
+                                    <i class="fas fa-circle" style="color: #3388ff;"></i>
+                                    <span>Major airports worldwide</span>
+                                </div>
+                                <div class="legend-row">
+                                    <i class="fas fa-plane" style="color: green;"></i>
+                                    <span>Departing flights (just took off)</span>
+                                </div>
+                                <div class="legend-row">
+                                    <i class="fas fa-plane" style="color: red;"></i>
+                                    <span>En route flights (cruising)</span>
+                                </div>
+                                <div class="legend-row">
+                                    <i class="fas fa-plane" style="color: orange;"></i>
+                                    <span>Arriving flights (approaching destination)</span>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Tip:</strong> Click on any aircraft to see detailed flight information and track its progress!</p>
+                    </div>
+
+                    <div class="tutorial-step" data-step="3">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-shopping-cart"></i>
+                        </div>
+                        <h2>Building Your Fleet</h2>
+                        <p>Start your airline empire by acquiring aircraft. You have multiple financing options:</p>
+                        <div class="financing-options">
+                            <div class="option-card">
+                                <div class="option-header">
+                                    <i class="fas fa-dollar-sign"></i>
+                                    <h4>Cash Purchase</h4>
+                                </div>
+                                <p>Buy aircraft outright for immediate ownership</p>
+                                <ul>
+                                    <li>No monthly payments</li>
+                                    <li>Full ownership benefits</li>
+                                    <li>Higher upfront cost</li>
+                                </ul>
+                            </div>
+                            <div class="option-card">
+                                <div class="option-header">
+                                    <i class="fas fa-handshake"></i>
+                                    <h4>Lease Agreement</h4>
+                                </div>
+                                <p>Lease aircraft with lower initial investment</p>
+                                <ul>
+                                    <li>Lower upfront cost</li>
+                                    <li>Monthly lease payments</li>
+                                    <li>Flexible fleet management</li>
+                                </ul>
+                            </div>
+                        </div>
+                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Strategy:</strong> Start with leasing to preserve cash, then buy aircraft as profits grow!</p>
+                    </div>
+
+                    <div class="tutorial-step" data-step="4">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-chart-pie"></i>
+                        </div>
+                        <h2>Route Planning & Economics</h2>
+                        <p>Master your airline's finances with the comprehensive <strong>Economics tab</strong>. Click "Economics" to view:</p>
+                        <div class="economics-breakdown">
+                            <div class="metric-group">
+                                <h4><i class="fas fa-chart-line"></i> Financial Overview</h4>
+                                <ul>
+                                    <li>Monthly revenue & operating costs</li>
+                                    <li>Net profit & ROI tracking</li>
+                                    <li>Visual cost breakdown charts</li>
+                                    <li>Route-by-route profitability</li>
+                                </ul>
+                            </div>
+                            <div class="metric-group">
+                                <h4><i class="fas fa-calculator"></i> Cost Breakdown</h4>
+                                <ul>
+                                    <li>Fuel: ~40% of operating expenses</li>
+                                    <li>Crew: ~20% of operating expenses</li>
+                                    <li>Maintenance: ~25% of expenses</li>
+                                    <li>Airport fees: ~15% of expenses</li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="tutorial-feature-highlight" style="background: #2d3748; padding: 10px; border-radius: 5px; margin: 10px 0;">
+                            <i class="fas fa-star" style="color: #4CAF50;"></i>
+                            <strong>New Feature:</strong> The Economics tab shows real-time financial data with interactive charts and route performance analysis!
+                        </div>
+                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Goal:</strong> With $250M starting capital, target 10-15% ROI for sustainable growth!</p>
+                    </div>
+
+
+                    <div class="tutorial-step" data-step="5">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-tachometer-alt"></i>
+                        </div>
+                        <h2>Compact Control Panel</h2>
+                        <p>The streamlined control panel provides quick access to essential functions:</p>
+                        <div class="controls-demo">
+                            <div class="control-item">
+                                <i class="fas fa-fast-forward"></i>
+                                <div>
+                                    <strong>Time Speed (⚡)</strong>
+                                    <p>Accelerate time up to 1000000x for ultra rapid simulation</p>
+                                </div>
+                            </div>
+                            <div class="control-item">
+                                <i class="fas fa-dollar-sign"></i>
+                                <div>
+                                    <strong>Cash Balance ($)</strong>
+                                    <p>Monitor your $250M starting capital</p>
+                                </div>
+                            </div>
+                            <div class="control-item">
+                                <i class="fas fa-chart-line"></i>
+                                <div>
+                                    <strong>Monthly P&L</strong>
+                                    <p>Real-time profit/loss tracking</p>
+                                </div>
+                            </div>
+                            <div class="control-item">
+                                <i class="fas fa-plane"></i>
+                                <div>
+                                    <strong>Fleet Size</strong>
+                                    <p>Track your aircraft count</p>
+                                </div>
+                            </div>
+                            <div class="control-item">
+                                <i class="fas fa-route"></i>
+                                <div>
+                                    <strong>Icon Buttons</strong>
+                                    <p>Routes, panel toggles (hover for tooltips)</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="tutorial-feature-highlight" style="background: #2d3748; padding: 10px; border-radius: 5px; margin: 10px 0;">
+                            <i class="fas fa-compress-alt" style="color: #4CAF50;"></i>
+                            <strong>Compact Design:</strong> Streamlined layout with icon-only buttons and reduced spacing for maximum screen space!
+                        </div>
+                    </div>
+
+                    <div class="tutorial-step" data-step="6">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-cube"></i>
+                        </div>
+                        <h2>Advanced Flight Tracking</h2>
+                        <p>Experience immersive flight tracking across all viewing modes with enhanced camera controls:</p>
+                        <div class="feature-showcase">
+                            <div class="showcase-item">
+                                <i class="fas fa-video"></i>
+                                <div>
+                                    <strong>Smart Camera Following</strong>
+                                    <p>Camera automatically follows selected flights in 2D and Globe modes</p>
+                                </div>
+                            </div>
+                            <div class="showcase-item">
+                                <i class="fas fa-mouse-pointer"></i>
+                                <div>
+                                    <strong>Interactive Selection</strong>
+                                    <p>Click any flight to track it with dynamic zoom and perspective</p>
+                                </div>
+                            </div>
+                            <div class="showcase-item">
+                                <i class="fas fa-eye"></i>
+                                <div>
+                                    <strong>Adaptive Views</strong>
+                                    <p>Camera adjusts zoom/angle based on flight status (parked/departing/cruising)</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="tutorial-feature-highlight" style="background: #2d3748; padding: 10px; border-radius: 5px; margin: 10px 0;">
+                            <i class="fas fa-camera" style="color: #4CAF50;"></i>
+                            <strong>Enhanced Tracking:</strong> Camera now follows selected flights in ALL modes - 2D and Globe views!
+                        </div>
+                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Tip:</strong> Switch between 2D/Globe modes while tracking - camera follows seamlessly!</p>
+                    </div>
+
+                    <div class="tutorial-step" data-step="7">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-exchange-alt"></i>
+                        </div>
+                        <h2>🛒 Aircraft Trading & Fleet Management</h2>
+                        <p>Master aircraft lifecycle and fleet optimization in your airline tycoon empire:</p>
+                        
+                        <div class="tutorial-features">
+                            <div class="feature-item">
+                                <i class="fas fa-shopping-cart"></i>
+                                <div>
+                                    <strong>Aircraft Selling</strong>
+                                    <p>Sell aircraft in the Fleet tab when parked (not on routes). Use this to upgrade fleet or free up capital.</p>
+                                </div>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-chart-line"></i>
+                                <div>
+                                    <strong>Fleet Value Tracking</strong>
+                                    <p>Monitor aircraft depreciation (4% annually). Newer aircraft retain value better but cost more upfront.</p>
+                                </div>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-balance-scale"></i>
+                                <div>
+                                    <strong>Buy vs Lease Strategy</strong>
+                                    <p>Buying: Higher upfront cost, own asset, no monthly payments<br>
+                                    Leasing: Lower upfront, monthly payments, preserve cash flow</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Strategy:</strong> Start leasing, then buy profitable aircraft as cash grows!</p>
+                    </div>
+
+                    <div class="tutorial-step" data-step="8">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-globe-americas"></i>
+                        </div>
+                        <h2>🌍 Global Route Network (66 Airports)</h2>
+                        <p>Build your worldwide airline empire with routes connecting major cities across all continents:</p>
+                        
+                        <div class="tutorial-features">
+                            <div class="feature-item">
+                                <i class="fas fa-map-marked-alt"></i>
+                                <div>
+                                    <strong>Route Selection</strong>
+                                    <p>Choose from 168 available routes connecting 66 major airports worldwide. Routes tab shows all options.</p>
+                                </div>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-route"></i>
+                                <div>
+                                    <strong>Route Visualization</strong>
+                                    <p>Click "Routes" toggle button to see curved flight paths. Aircraft follow realistic 2D curved routes.</p>
+                                </div>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-calculator"></i>
+                                <div>
+                                    <strong>Distance & Pricing</strong>
+                                    <p>Longer routes = higher fares but more fuel costs. Optimize frequency vs distance for maximum profit.</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Strategy:</strong> Mix short-haul (high frequency) with long-haul (high margin) routes!</p>
+                    </div>
+
+                    <div class="tutorial-step" data-step="9">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-users"></i>
+                        </div>
+                        <h2>✈️ Passenger Load Factor & Revenue</h2>
+                        <p>Understand how passenger demand affects your airline's profitability:</p>
+                        
+                        <div class="tutorial-features">
+                            <div class="feature-item">
+                                <i class="fas fa-percentage"></i>
+                                <div>
+                                    <strong>Random Load Factors</strong>
+                                    <p>Each flight has random passenger load (50-95%). Higher load = more revenue per flight.</p>
+                                </div>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-chart-bar"></i>
+                                <div>
+                                    <strong>Revenue Calculation</strong>
+                                    <p>Revenue = Passengers × Ticket Price. Monitor Economics tab for detailed flight revenue analysis.</p>
+                                </div>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-clock"></i>
+                                <div>
+                                    <strong>Flight Frequency</strong>
+                                    <p>More flights per week = more revenue opportunities, but also higher operational costs.</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Strategy:</strong> Higher frequency on profitable routes maximizes load factor utilization!</p>
+                    </div>
+
+                    <div class="tutorial-step" data-step="10">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-trophy"></i>
+                        </div>
+                        <h2>🏢 AI Competition & Market Dominance</h2>
+                        <p>Compete against 8 AI airlines with different strategies and personalities:</p>
+                        
+                        <div class="tutorial-features">
+                            <div class="feature-item">
+                                <i class="fas fa-robot"></i>
+                                <div>
+                                    <strong>AI Competitors</strong>
+                                    <p>GlobalWings Airways, SkyBridge, EconoFly, and others compete for routes with Budget, Premium, and Aggressive strategies.</p>
+                                </div>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-chart-pie"></i>
+                                <div>
+                                    <strong>Market Share</strong>
+                                    <p>Monitor AI competition in Economics tab. AI airlines expand routes, adjust pricing, and buy aircraft dynamically.</p>
+                                </div>
+                            </div>
+                            <div class="feature-item">
+                                <i class="fas fa-sword"></i>
+                                <div>
+                                    <strong>Competition Impact</strong>
+                                    <p>AI decisions affect route profitability. Undercut competitors or focus on underserved markets.</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <p class="tutorial-tip"><i class="fas fa-lightbulb"></i> <strong>Strategy:</strong> Monitor AI moves and adapt pricing/routes to stay competitive!</p>
+                    </div>
+
+                    <div class="tutorial-step" data-step="11">
+                        <div class="tutorial-icon">
+                            <i class="fas fa-trophy"></i>
+                        </div>
+                        <h2>🎯 Master the Airline Tycoon Game!</h2>
+                        <p>You've learned all the essential mechanics. Here's your complete roadmap to airline domination:</p>
+                        
+                        <div class="success-roadmap">
+                            <div class="roadmap-step">
+                                <div class="step-number">1</div>
+                                <div class="step-content">
+                                    <strong>Build Your Fleet</strong>
+                                    <p>Start with 2-3 leased aircraft. Use Marketplace tab to lease cost-effectively and preserve capital.</p>
+                                </div>
+                            </div>
+                            <div class="roadmap-step">
+                                <div class="step-number">2</div>
+                                <div class="step-content">
+                                    <strong>Establish Profitable Routes</strong>
+                                    <p>Choose 2-3 high-demand routes from the 168 available. Focus on short-haul first for quick returns.</p>
+                                </div>
+                            </div>
+                            <div class="roadmap-step">
+                                <div class="step-number">3</div>
+                                <div class="step-content">
+                                    <strong>Monitor Performance</strong>
+                                    <p>Use Economics tab to track Net Worth, Cash Flow, and route profitability. Target 10-15% ROI.</p>
+                                </div>
+                            </div>
+                            <div class="roadmap-step">
+                                <div class="step-number">4</div>
+                                <div class="step-content">
+                                    <strong>Compete & Expand</strong>
+                                    <p>Monitor AI competition, adjust pricing, expand to new routes, and build your global empire!</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="final-tips">
+                            <h4><i class="fas fa-star"></i> Master Strategy Tips</h4>
+                            <ul>
+                                <li><strong>Capital Management:</strong> Start with $100B - lease first, buy profitable aircraft later</li>
+                                <li><strong>Route Strategy:</strong> Mix short-haul (high frequency) with long-haul (high margin)</li>
+                                <li><strong>Competition:</strong> Monitor AI airlines and adapt pricing to stay competitive</li>
+                                <li><strong>Fleet Management:</strong> Sell unprofitable aircraft, upgrade to newer models</li>
+                                <li><strong>Load Factor:</strong> Higher frequency routes maximize passenger load opportunities</li>
+                                <li><strong>Financial Health:</strong> Target Net Worth growth and positive Cash Flow</li>
+                                <li><strong>Time Control:</strong> Use speed multiplier (0.05x-1000000x) to accelerate or slow operations</li>
+                                <li><strong>Visualization:</strong> Toggle Routes button to see your network, track aircraft in 2D/3D</li>
+                            </ul>
+                        </div>
+                        
+                        <div class="tutorial-feature-highlight" style="background: #1a4d3a; padding: 15px; border-radius: 8px; margin: 15px 0; border-left: 4px solid #4CAF50;">
+                            <h4 style="color: #4CAF50; margin-bottom: 10px;"><i class="fas fa-bullseye"></i> Your Goal</h4>
+                            <p style="margin: 0; color: #ffffff;">Build the world's most profitable airline! Compete against 8 AI airlines, manage 66 global airports, optimize 168 routes, and grow your aviation empire. Can you achieve market dominance?</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tutorial-navigation">
+                    <button id="tutorial-prev" class="btn btn-secondary" disabled>
+                        <i class="fas fa-chevron-left"></i> Previous
+                    </button>
+                    <button id="tutorial-next" class="btn btn-primary">
+                        Next <i class="fas fa-chevron-right"></i>
+                    </button>
+                    <button id="tutorial-finish" class="btn btn-success" style="display: none;">
+                        <i class="fas fa-rocket"></i> Start Managing Your Airline!
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer/dist/model-viewer.min.js"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/lil-gui@0.19"></script>
+    
+    <!-- MapTiler SDK (required for Globe Mode) -->
+    <script src="https://cdn.maptiler.com/maptiler-sdk-js/v3.2.0/maptiler-sdk.umd.min.js"></script>
+    <script src="https://cdn.maptiler.com/maptiler-3d/v2.0.2/maptiler-3d.umd.min.js"></script>
+
+    <!-- Enhanced Aircraft Management Modals -->
+    
+    <!-- Manual Flight Creation Modal -->
+    <div id="flight-creation-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-plane-departure"></i> Create Manual Flight</h3>
+                <button class="modal-close" onclick="closeFlightModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="flight-form">
+                    <div class="form-group">
+                        <label for="aircraft-select">Aircraft:</label>
+                        <select id="aircraft-select" required>
+                            <option value="">Select Aircraft...</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="origin-select">Origin:</label>
+                        <select id="origin-select" required>
+                            <option value="">Select Origin Airport...</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="destination-select">Destination:</label>
+                        <select id="destination-select" required>
+                            <option value="">Select Destination Airport...</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="passenger-count">Passengers:</label>
+                        <input type="number" id="passenger-count" min="0" max="220" value="150">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ticket-price">Ticket Price ($):</label>
+                        <input type="number" id="ticket-price" min="50" max="1000" value="200" step="10">
+                    </div>
+                    
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-secondary" onclick="closeFlightModal()">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Create Flight</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Base Airport Selection Modal -->
+    <div id="base-airport-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-home"></i> Change Base Airport</h3>
+                <button class="modal-close" onclick="closeBaseAirportModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="airport-grid" id="airport-grid">
+                    <!-- Airport options will be populated here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Aircraft Details Modal -->
+    <div id="aircraft-details-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-plane"></i> Aircraft Management</h3>
+                <button class="modal-close" onclick="closeAircraftDetailsModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="aircraft-details-content">
+                    <!-- Aircraft details will be populated here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Flight Control Modal -->
+    <div id="flight-control-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-route"></i> Flight Control</h3>
+                <button class="modal-close" onclick="closeFlightControlModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="flight-control-content">
+                    <!-- Flight control options will be populated here -->
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Cesium Library for Flight Simulator -->
+    <script>
+        window.CESIUM_BASE_URL = 'https://cesium.com/downloads/cesiumjs/releases/1.130/Build/Cesium/';
+    </script>
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.130/Build/Cesium/Cesium.js"></script>
+    <link href="https://cesium.com/downloads/cesiumjs/releases/1.130/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+    
+    <!-- Our application scripts -->
+    <script src="{{ url_for('static', filename='js/flight_simulator_tutorial.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/enhanced_aircraft_management.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/banking_and_market.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
