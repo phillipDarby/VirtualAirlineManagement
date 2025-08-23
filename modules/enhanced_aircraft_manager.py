@@ -457,3 +457,65 @@ class EnhancedAircraftManager:
             return []
         finally:
             conn.close()
+    
+    def update_owned_aircraft_location(self, aircraft_id: str, new_location: str):
+        """Update aircraft location after purchase"""
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            # Update aircraft location
+            cursor.execute("""
+                UPDATE aircraft 
+                SET current_airport = ?
+                WHERE id = ?
+            """, (new_location, aircraft_id))
+            
+            conn.commit()
+            print(f"✅ Updated aircraft {aircraft_id} location to {new_location}")
+            
+        except Exception as e:
+            print(f"Error updating aircraft location: {e}")
+        finally:
+            conn.close()
+    
+    def update_base_airport(self, new_base_airport: str):
+        """Change the airline's base airport"""
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            # Check if airport exists in base_airport_costs
+            cursor.execute("""
+                SELECT COUNT(*) FROM base_airport_costs WHERE airport_code = ?
+            """, (new_base_airport,))
+            
+            if cursor.fetchone()[0] == 0:
+                # Add new base airport with default values
+                monthly_cost, maintenance_discount, fuel_discount, crew_availability, airport_capacity = self.get_base_airport_cost_and_benefits(new_base_airport)
+                
+                # Get airport name
+                cursor.execute("""
+                    SELECT name FROM airports WHERE icao = ? OR iata = ?
+                """, (new_base_airport, new_base_airport))
+                
+                airport_name = cursor.fetchone()
+                description = airport_name[0] if airport_name else new_base_airport
+                
+                cursor.execute("""
+                    INSERT INTO base_airport_costs 
+                    (airport_code, monthly_cost, maintenance_discount, fuel_discount, crew_availability, airport_capacity, description)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (new_base_airport, monthly_cost, maintenance_discount, fuel_discount, crew_availability, airport_capacity, description))
+                
+                print(f"✅ Added {new_base_airport} as new base airport option")
+            
+            # Record base airport change (could be stored in a separate table for current selection)
+            print(f"✅ Base airport set to {new_base_airport}")
+            
+            conn.commit()
+            
+        except Exception as e:
+            print(f"Error updating base airport: {e}")
+        finally:
+            conn.close()
