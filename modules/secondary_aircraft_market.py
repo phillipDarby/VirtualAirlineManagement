@@ -289,6 +289,13 @@ class SecondaryAircraftMarket:
     def calculate_market_value(self, aircraft_type: str, age_years: float, 
                              total_hours: int, condition: str) -> float:
         """Calculate current market value of aircraft."""
+        # Special pricing for A390
+        if aircraft_type == "A390":
+            if age_years >= 20:
+                return 50_000_000  # 50 points (million) for very old A390
+            else:
+                return 100_000_000  # 100 points (million) for normal A390
+        
         # Base values for different aircraft types (in millions)
         base_values = {
             "A320neo": 110.0,
@@ -334,7 +341,7 @@ class SecondaryAircraftMarket:
     def get_aircraft_category(self, aircraft_type: str) -> str:
         """Get aircraft category for valuation purposes."""
         narrow_body = ["A320neo", "A321neo", "B737 MAX 8", "B737 MAX 9"]
-        wide_body = ["A330-900neo", "A350-900", "A380", "B787-8", "B787-9", "B777-300ER", "B747-8F"]
+        wide_body = ["A330-900neo", "A350-900", "A380", "A390", "B787-8", "B787-9", "B777-300ER", "B747-8F"]
         regional = ["E190"]
         
         if aircraft_type in narrow_body:

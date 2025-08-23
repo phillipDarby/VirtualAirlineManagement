@@ -655,12 +655,18 @@ class EnhancedAircraftManager {
             return;
         }
         
-        // Populate airport grid
+        // Populate airport grid with IATA codes prominently displayed
         grid.innerHTML = this.baseAirports.map(airport => `
             <div class="airport-option" data-airport-code="${airport.airport_code}">
-                <div class="airport-name">${airport.airport_code}</div>
-                <div class="airport-location">${airport.description}</div>
+                <div class="airport-name">
+                    <span class="iata-code">${airport.iata_code || 'N/A'}</span>
+                    <span class="icao-code">(${airport.airport_code})</span>
+                </div>
+                <div class="airport-location">${airport.display_name || airport.description}</div>
                 <div class="airport-cost">$${(airport.monthly_cost / 1000).toFixed(0)}K/month</div>
+                <div class="airport-details">
+                    <small>🏢 ${airport.city || 'Unknown'}, ${airport.country || 'Unknown'}</small>
+                </div>
             </div>
         `).join('');
         
@@ -683,7 +689,8 @@ class EnhancedAircraftManager {
             return;
         }
         
-        if (!confirm(`Change base airport to ${airportCode}? This will cost $${(airport.monthly_cost / 1000).toFixed(0)}K monthly.`)) {
+        const airportDisplay = airport.iata_code ? `${airport.iata_code} (${airportCode})` : airportCode;
+        if (!confirm(`Change base airport to ${airportDisplay}? This will cost $${(airport.monthly_cost / 1000).toFixed(0)}K monthly.`)) {
             return;
         }
         

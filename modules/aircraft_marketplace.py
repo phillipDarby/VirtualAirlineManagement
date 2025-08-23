@@ -290,8 +290,21 @@ class AircraftMarketplace:
                 model = random.choice(models_list)
             spec = self.aircraft_db.get_spec(model)
             
-            # Generate realistic aircraft characteristics
-            age_years = random.uniform(0, 25)
+            # Generate realistic aircraft characteristics based on model introduction year
+            current_year = 2024
+            intro_year = spec.introduction_year if hasattr(spec, 'introduction_year') else 2000
+            max_age = min(25, current_year - intro_year)
+            
+            # Special handling for newer aircraft
+            if model in ['A380', 'A350-900', 'A350-1000', 'B787-8', 'B787-9', 'B787-10', 'A220-100', 'A220-300']:
+                # Modern aircraft - keep them relatively new
+                age_years = random.uniform(0, min(15, max_age))
+            elif model in ['B777-300ER', 'B777-200LR', 'A330-900neo']:
+                # Recent aircraft
+                age_years = random.uniform(0, min(20, max_age))
+            else:
+                # Older models can be up to their actual age
+                age_years = random.uniform(0, max_age)
             condition = self._determine_condition(age_years)
             
             # Flight hours based on age and utilization
@@ -379,6 +392,13 @@ class AircraftMarketplace:
                                condition: AircraftCondition, flight_hours: int) -> float:
         """Calculate realistic market value based on depreciation"""
         base_value = spec.base_price
+        
+        # Special pricing for A390
+        if spec.model == "A390":
+            if age_years >= 20:
+                return 50.0  # 50 points for very old A390
+            else:
+                return 100.0  # 100 points for normal A390
         
         # Age depreciation (aircraft typically depreciate 3-5% per year)
         age_factor = (1 - 0.04) ** age_years
@@ -567,7 +587,7 @@ class AircraftMarketplace:
         
         # Check if airline has sufficient cash
         if upfront_cost > current_cash:
-            return False, f"Insufficient funds. Need ${upfront_cost/1000000:.1f}M but only have ${current_cash/1000000:.1f}M available.", None
+            return False, f"Insufficient funds. Need ${upfront_cost:,.0f} but only have ${current_cash:,.0f} available.", None
         
         # Create owned aircraft
         owned_aircraft = OwnedAircraft(

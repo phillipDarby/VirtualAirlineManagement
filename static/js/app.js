@@ -731,8 +731,8 @@ class AircraftTracker {
         
         // Update header controls - show cash balance instead of net worth
         const cashBalanceElement = document.getElementById('net-worth');
-        console.log(`💰 Updating cash balance: $${economics.cash_balance.toLocaleString()} (from economics.cash_balance: ${economics.cash_balance})`);
-        cashBalanceElement.textContent = `$${Math.round(economics.cash_balance).toLocaleString()}.00`;
+        console.log(`💰 Updating cash balance: $${economics.cash_balance.toLocaleString()}M (from economics.cash_balance: ${economics.cash_balance})`);
+        cashBalanceElement.textContent = `$${Math.round(economics.cash_balance).toLocaleString()}M`;
         cashBalanceElement.className = 'net-worth-amount ' + (economics.cash_balance >= 250 ? 'positive' : (economics.cash_balance >= 100 ? 'neutral' : 'negative'));
         
         const cashFlowElement = document.getElementById('cash-flow');
@@ -746,6 +746,16 @@ class AircraftTracker {
             const fleetSize = economics.fleet_size || 0;
             console.log(`🛩️ Updating fleet count: ${fleetSize} aircraft (from economics.fleet_size: ${economics.fleet_size})`);
             fleetCountElement.textContent = `${fleetSize} aircraft`;
+        }
+        
+        // Update premium points display
+        const premiumPointsElement = document.getElementById('premium-points');
+        if (premiumPointsElement) {
+            const points = economics.premium_points || 0;
+            const flights = economics.total_flights_completed || 0;
+            const nextPointFlights = 1000 - (flights % 1000);
+            premiumPointsElement.textContent = `${points} ⭐`;
+            premiumPointsElement.title = `Premium Points: ${points} | Flights: ${flights} | Next point in ${nextPointFlights} flights`;
         }
         
 
@@ -890,7 +900,79 @@ class AircraftTracker {
         }
     }
 
-    setTimeSpeed(speed) {
+    async setTimeSpeed(speed) {
+        // Skip cost for 1x speed (normal speed)
+        if (speed === 1) {
+            this.applyTimeSpeed(speed);
+            return;
+        }
+        
+        try {
+            // Check current points before changing speed
+            const economics = await this.fetchAPI('/api/economics');
+            const points = economics.premium_points || 0;
+            
+            if (points < 1) {
+                alert(`❌ Insufficient Premium Points!\n\nSpeed changes require 1 point but you only have ${points} points.\n\nEarn points by:\n• Completing 1000 flights = 1 point\n• Purchase points for $1B each`);
+                
+                // Reset dropdown to current speed
+                const speedSelect = document.getElementById('time-speed');
+                if (speedSelect) {
+                    speedSelect.value = this.timeSpeed;
+                }
+                return;
+            }
+            
+            // Confirm speed change with cost
+            const confirmed = confirm(`⚡ Change Time Speed\n\nChange speed to ${speed}x for 1 Premium Point?\n\nYour Points: ${points}\nAfter Change: ${points - 1}\n\nNote: Returning to 1x speed is free`);
+            
+            if (!confirmed) {
+                // Reset dropdown to current speed
+                const speedSelect = document.getElementById('time-speed');
+                if (speedSelect) {
+                    speedSelect.value = this.timeSpeed;
+                }
+                return;
+            }
+            
+            // Deduct point and apply speed
+            const response = await fetch('/api/use_speed_point', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ new_speed: speed })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                console.log(`✅ Speed changed to ${speed}x for 1 point. Remaining: ${data.remaining_points}`);
+                this.applyTimeSpeed(speed);
+                
+                // Refresh economics to show updated points
+                this.loadEconomics();
+            } else {
+                alert(`❌ Speed change failed: ${data.message}`);
+                
+                // Reset dropdown to current speed
+                const speedSelect = document.getElementById('time-speed');
+                if (speedSelect) {
+                    speedSelect.value = this.timeSpeed;
+                }
+            }
+            
+        } catch (error) {
+            console.error('Error changing speed:', error);
+            alert(`❌ Speed change failed: ${error.message}`);
+            
+            // Reset dropdown to current speed
+            const speedSelect = document.getElementById('time-speed');
+            if (speedSelect) {
+                speedSelect.value = this.timeSpeed;
+            }
+        }
+    }
+    
+    applyTimeSpeed(speed) {
         this.timeSpeed = speed;
         console.log(`⚡ Setting time speed to ${speed}x`);
         
@@ -967,6 +1049,28 @@ class AircraftTracker {
         }
     }
 
+    // Helper function to parse price input in various formats
+    parsePriceInput(input) {
+        if (!input || typeof input !== 'string') return 0;
+        
+        const cleanInput = input.toString().toLowerCase().trim();
+        
+        // Handle formats like "444m", "50M", "100m"
+        if (cleanInput.includes('m')) {
+            const numberPart = parseFloat(cleanInput.replace(/[^\d.]/g, ''));
+            return numberPart; // Already in millions
+        }
+        
+        // Handle large numbers (assume they're in actual dollars)
+        const numValue = parseFloat(cleanInput);
+        if (numValue > 1000000) {
+            return numValue / 1000000; // Convert to millions
+        }
+        
+        // Handle small numbers (assume they're already in millions)
+        return numValue;
+    }
+
     async loadMarketplace(refresh = false) {
         console.log(`🛒 loadMarketplace() function called ${refresh ? '(with refresh)' : ''}`);
         const container = document.getElementById('marketplace-list');
@@ -998,8 +1102,8 @@ class AircraftTracker {
                 const manufacturerEl = document.getElementById('filter-manufacturer');
                 const aircraftTypeEl = document.getElementById('filter-aircraft-type');
                 
-                if (minPriceEl && minPriceEl.value) params.append('min_price', parseFloat(minPriceEl.value));
-                if (maxPriceEl && maxPriceEl.value) params.append('max_price', parseFloat(maxPriceEl.value));
+                if (minPriceEl && minPriceEl.value) params.append('min_price', this.parsePriceInput(minPriceEl.value));
+                if (maxPriceEl && maxPriceEl.value) params.append('max_price', this.parsePriceInput(maxPriceEl.value));
                 if (minAgeEl && minAgeEl.value) params.append('min_age', minAgeEl.value);
                 if (maxAgeEl && maxAgeEl.value) params.append('max_age', maxAgeEl.value);
                 if (minRangeEl && minRangeEl.value) params.append('min_range', minRangeEl.value);
@@ -1069,7 +1173,7 @@ class AircraftTracker {
             console.log(`🛩️ Aircraft ${index}:`, plane);
             const isA380 = plane.model === 'A380';
             const isA390 = plane.model === 'A390';
-            const capacityText = isA380 ? `${(plane.capacity / 1000000).toFixed(0)}M` : (isA390 ? '1M' : (plane.capacity || 220).toLocaleString());
+            const capacityText = isA390 ? '1M' : (plane.capacity >= 999999999 ? `${(plane.capacity / 1000000).toFixed(0)}M` : (plane.capacity || 220).toLocaleString());
             return `
             <div class="aircraft-item ${isA380 ? 'super-aircraft' : ''} ${isA390 ? 'ultra-aircraft' : ''}">
                 <h5>${plane.model || 'A321'} ${isA380 ? '🌟' : ''} ${isA390 ? '🔥' : ''}</h5>
@@ -1078,12 +1182,23 @@ class AircraftTracker {
                 <p><strong>Age:</strong> ${(plane.age || 0).toFixed(1)} years</p>
                 <p class="price"><strong>Price:</strong> $${((plane.price || 100) * 1000000).toLocaleString()}.00</p>
                 <div class="aircraft-actions">
-                    <button class="btn btn-success" onclick="tracker.purchaseAircraft('${aircraftId}', 'CASH')">
-                        💰 Buy
-                    </button>
-                    <button class="btn btn-primary" onclick="tracker.purchaseAircraft('${aircraftId}', 'LEASE')">
-                        📋 Lease
-                    </button>
+                    ${isA390 ? `
+                        <button class="btn btn-warning" onclick="tracker.purchasePremiumAircraft('${aircraftId}')" 
+                                title="Ultra-Premium A390 - Purchase with 100 Premium Points">
+                            ⭐ 100 Points
+                        </button>
+                        <div style="margin-top: 8px; font-size: 12px; color: #666;">
+                            <strong>Premium Purchase:</strong> 100 points<br>
+                            <em>Exclusive ultra-capacity aircraft</em>
+                        </div>
+                    ` : `
+                        <button class="btn btn-success" onclick="tracker.purchaseAircraft('${aircraftId}', 'CASH')">
+                            💰 Buy
+                        </button>
+                        <button class="btn btn-primary" onclick="tracker.purchaseAircraft('${aircraftId}', 'LEASE')">
+                            📋 Lease
+                        </button>
+                    `}
                 </div>
             </div>
         `;
@@ -1125,6 +1240,64 @@ class AircraftTracker {
         } catch (error) {
             console.error('❌ Error purchasing aircraft:', error);
             alert(`❌ Purchase failed: ${error.message}`);
+        }
+    }
+
+    async purchasePremiumAircraft(aircraftId) {
+        console.log(`⭐ Attempting to purchase premium aircraft with points: ${aircraftId}`);
+        
+        if (!aircraftId || aircraftId === 'undefined') {
+            alert('❌ Invalid aircraft ID');
+            return;
+        }
+        
+        try {
+            // First check if player has enough points
+            const economics = await this.fetchAPI('/api/economics');
+            const points = economics.premium_points || 0;
+            
+            if (points < 100) {
+                alert(`❌ Insufficient Premium Points!\n\nYou need 100 points but only have ${points} points.\n\nEarn points by:\n• Completing 1000 flights = 1 point\n• Purchase points for $1B each`);
+                return;
+            }
+            
+            // Confirm purchase
+            const confirmed = confirm(`🌟 Premium Aircraft Purchase\n\nPurchase A390 Ultra for 100 Premium Points?\n\nYour Points: ${points}\nAfter Purchase: ${points - 100}\n\nThis exclusive aircraft has:\n• 1M passenger capacity\n• 15,000nm range\n• Unlimited cargo capacity`);
+            
+            if (!confirmed) return;
+            
+            const requestData = { 
+                aircraft_id: aircraftId, 
+                financing_type: 'PREMIUM_POINTS'
+            };
+            console.log('📤 Premium purchase request:', requestData);
+            
+            const response = await fetch('/api/purchase_premium', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(requestData)
+            });
+            
+            const data = await response.json();
+            console.log('📥 Premium purchase response:', data);
+            
+            if (data.success) {
+                alert(`✅ ${data.message}\n\n⭐ Points Used: 100\n⭐ Remaining Points: ${data.remaining_points}`);
+                
+                // Refresh marketplace and economics
+                this.loadMarketplace(false);
+                this.loadEconomics();
+                
+                // Load enhanced fleet if available
+                if (typeof window.enhancedAircraftManager?.loadEnhancedFleet === 'function') {
+                    window.enhancedAircraftManager.loadEnhancedFleet();
+                }
+            } else {
+                alert(`❌ Premium purchase failed: ${data.message}`);
+            }
+        } catch (error) {
+            console.error('❌ Premium purchase error:', error);
+            alert(`❌ Premium purchase failed: ${error.message}`);
         }
     }
 
@@ -4429,30 +4602,63 @@ async function loadAirlineName() {
 
 async function editAirlineName() {
     const currentName = document.getElementById('airline-name-text').textContent;
-    const newName = prompt('Enter your airline name:', currentName);
     
-    if (newName && newName.trim() && newName.trim() !== currentName) {
-        try {
-            const response = await fetch('/api/airline_name', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ name: newName.trim() })
-            });
+    // Show the modal
+    const modal = document.getElementById('airline-name-modal');
+    const input = document.getElementById('airline-name-input');
+    
+    input.value = currentName;
+    modal.style.display = 'block';
+    
+    // Focus on input and select text
+    setTimeout(() => {
+        input.focus();
+        input.select();
+    }, 100);
+}
+
+function closeAirlineNameModal() {
+    document.getElementById('airline-name-modal').style.display = 'none';
+}
+
+async function saveAirlineName() {
+    const newName = document.getElementById('airline-name-input').value.trim();
+    const currentName = document.getElementById('airline-name-text').textContent;
+    
+    if (!newName) {
+        alert('❌ Please enter an airline name');
+        return;
+    }
+    
+    if (newName === currentName) {
+        closeAirlineNameModal();
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/airline_name', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ name: newName })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            document.getElementById('airline-name-text').textContent = data.airline_name;
+            closeAirlineNameModal();
             
-            const data = await response.json();
-            
-            if (data.success) {
-                document.getElementById('airline-name-text').textContent = data.airline_name;
-                alert(`✅ Airline name updated to "${data.airline_name}"`);
-            } else {
-                alert(`❌ Error: ${data.message}`);
-            }
-        } catch (error) {
-            console.error('Error updating airline name:', error);
-            alert('Error updating airline name. Please try again.');
+            // Show success message with better formatting for Unicode
+            const successMsg = `✅ Airline name updated to:\n"${data.airline_name}"`;
+            alert(successMsg);
+        } else {
+            alert(`❌ Error: ${data.message}`);
         }
+    } catch (error) {
+        console.error('Error updating airline name:', error);
+        alert('❌ Error updating airline name. Please try again.');
     }
 }
 
@@ -4711,8 +4917,74 @@ function switchMarketType(marketType) {
     }
 }
 
+// Premium Points Purchase Function
+async function purchasePremiumPoints() {
+    try {
+        // Get current economics data
+        const response = await fetch('/api/economics');
+        const economics = await response.json();
+        
+        const currentPoints = economics.premium_points || 0;
+        const currentCash = economics.cash_balance || 0; // In millions
+        const pointCost = 1000; // $1B = 1000M
+        
+        if (currentCash < pointCost) {
+            alert(`❌ Insufficient Funds!\n\nYou need $${pointCost.toLocaleString()}M ($1B) but only have $${Math.round(currentCash).toLocaleString()}M.\n\nEarn more money through profitable flight operations!`);
+            return;
+        }
+        
+        // Ask how many points to buy
+        const pointsToBuy = prompt(`💰 Purchase Premium Points\n\nHow many points would you like to buy?\n(1 point = $1B)\n\nYour Cash: $${Math.round(currentCash).toLocaleString()}M\nYour Points: ${currentPoints}`, '1');
+        
+        if (!pointsToBuy || pointsToBuy.trim() === '') return;
+        
+        const pointsNum = parseInt(pointsToBuy);
+        if (isNaN(pointsNum) || pointsNum < 1 || pointsNum > 1000) {
+            alert('❌ Please enter a valid number between 1 and 1000');
+            return;
+        }
+        
+        const totalCost = pointsNum * pointCost;
+        
+        if (currentCash < totalCost) {
+            alert(`❌ Insufficient Funds!\n\nYou need $${(totalCost/1000).toLocaleString()}M but only have $${Math.round(currentCash).toLocaleString()}M.`);
+            return;
+        }
+        
+        // Confirm bulk purchase
+        const confirmed = confirm(`💰 Purchase ${pointsNum} Premium Points\n\nTotal Cost: $${(totalCost/1000).toLocaleString()}M\n\nYour Cash: $${Math.round(currentCash).toLocaleString()}M\nAfter Purchase: $${Math.round(currentCash - totalCost/1000).toLocaleString()}M\n\nYour Points: ${currentPoints}\nAfter Purchase: ${currentPoints + pointsNum}`);
+        
+        if (!confirmed) return;
+        
+        // Make purchase
+        const purchaseResponse = await fetch('/api/purchase_points', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ points: pointsNum })
+        });
+        
+        const data = await purchaseResponse.json();
+        
+        if (data.success) {
+            alert(`✅ ${data.message}\n\n💰 Spent: $${(data.cost/1000000).toLocaleString()}M\n⭐ Points Gained: ${pointsNum}\n⭐ Total Points: ${data.new_points}`);
+            
+            // Refresh economics display
+            if (typeof tracker?.loadEconomics === 'function') {
+                tracker.loadEconomics();
+            }
+        } else {
+            alert(`❌ Purchase failed: ${data.message}`);
+        }
+        
+    } catch (error) {
+        console.error('Error purchasing premium points:', error);
+        alert(`❌ Purchase failed: ${error.message}`);
+    }
+}
+
 // Make functions globally available
 window.editAirlineName = editAirlineName;
+window.purchasePremiumPoints = purchasePremiumPoints;
 window.loadAirlineName = loadAirlineName;
 window.updateTabNavigationState = updateTabNavigationState;
 window.showGameInstructions = showGameInstructions;

@@ -22,8 +22,8 @@
         <!-- Controls Panel -->
         <div class="controls-panel">
             <div class="control-group">
-                <label for="time-speed">⚡</label>
-                <select id="time-speed">
+                <label for="time-speed" title="Time Speed Control - Costs 1 point per speed change (1x is free)">⚡</label>
+                <select id="time-speed" title="Time Speed Control - Costs 1 point per speed change (1x is free)">
                     <option value="0.05">0.05x</option>
                     <option value="0.1">0.1x</option>
                     <option value="0.5">0.5x</option>
@@ -49,6 +49,15 @@
             <div class="control-group">
                 <label><i class="fas fa-plane"></i></label>
                 <span id="fleet-count">0 aircraft</span>
+            </div>
+            
+            <div class="control-group">
+                <label><i class="fas fa-star"></i></label>
+                <span id="premium-points" title="Premium Points - Earn 1 point per 1000 flights or buy for $1B each">0 ⭐</span>
+                <button class="btn btn-sm btn-outline-warning" onclick="purchasePremiumPoints()" 
+                        title="Buy Premium Points - $1B per point" style="margin-left: 8px; padding: 2px 8px; font-size: 11px;">
+                    💰 Buy Points
+                </button>
             </div>
             
             <div class="control-group">
@@ -448,12 +457,12 @@
                                 <div class="row" style="margin-bottom: 10px;">
                                     <!-- Price Filters -->
                                     <div class="col-md-3">
-                                        <label for="filter-min-price" style="font-weight: bold; color: #333;">Min Price ($M)</label>
-                                        <input type="number" id="filter-min-price" class="form-control" placeholder="e.g. 50" min="0" step="1">
+                                        <label for="filter-min-price" style="font-weight: bold; color: #333;">Min Price</label>
+                                        <input type="text" id="filter-min-price" class="form-control" placeholder="e.g. 50m or 50000000" min="0">
                                     </div>
                                     <div class="col-md-3">
-                                        <label for="filter-max-price" style="font-weight: bold; color: #333;">Max Price ($M)</label>
-                                        <input type="number" id="filter-max-price" class="form-control" placeholder="e.g. 500" min="0" step="1">
+                                        <label for="filter-max-price" style="font-weight: bold; color: #333;">Max Price</label>
+                                        <input type="text" id="filter-max-price" class="form-control" placeholder="e.g. 500m or 500000000" min="0">
                                     </div>
                                     
                                     <!-- Age Filters -->
@@ -1417,6 +1426,54 @@
                 <div id="aircraft-details-content">
                     <!-- Aircraft details will be populated here -->
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Airline Name Edit Modal -->
+    <div id="airline-name-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-plane-departure"></i> Edit Airline Name</h3>
+                <button class="modal-close" onclick="closeAirlineNameModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="airline-name-form">
+                    <div class="form-group">
+                        <label for="airline-name-input" style="font-weight: bold; margin-bottom: 10px; display: block;">
+                            Airline Name (English/中文/日本語 supported)
+                        </label>
+                        <input type="text" id="airline-name-input" class="form-control" 
+                               placeholder="e.g. China Eastern Airlines / 中国东方航空 / 日本航空" 
+                               maxlength="50" style="font-size: 16px; padding: 12px;">
+                        <small class="form-text text-muted" style="margin-top: 8px; display: block;">
+                            Support for English, Chinese, Japanese, Korean, and other Unicode characters
+                        </small>
+                    </div>
+                    
+                    <div class="example-names" style="margin: 15px 0; padding: 15px; background: #f8f9fa; border-radius: 8px;">
+                        <h6 style="margin-bottom: 10px; color: #333;">
+                            <i class="fas fa-lightbulb"></i> Example Names:
+                        </h6>
+                        <div class="name-examples" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 14px;">
+                            <span>🇺🇸 Global Airways</span>
+                            <span>🇨🇳 中国国际航空</span>
+                            <span>🇯🇵 日本航空株式会社</span>
+                            <span>🇰🇷 대한항공</span>
+                            <span>🇫🇷 Air France International</span>
+                            <span>🇩🇪 Lufthansa Deutsche</span>
+                        </div>
+                    </div>
+                    
+                    <div class="form-actions" style="text-align: right; margin-top: 20px;">
+                        <button type="button" class="btn btn-secondary" onclick="closeAirlineNameModal()">
+                            <i class="fas fa-times"></i> Cancel
+                        </button>
+                        <button type="submit" class="btn btn-primary" style="margin-left: 10px;">
+                            <i class="fas fa-save"></i> Save Name
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>

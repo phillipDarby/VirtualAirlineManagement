@@ -47,11 +47,33 @@ def create_enhanced_aircraft_schema(db_path: str):
                 total_aircraft INTEGER DEFAULT 0,
                 total_routes INTEGER DEFAULT 0,
                 reputation_score REAL DEFAULT 50.0,
+                premium_points INTEGER DEFAULT 0,
+                points_earned_from_flights INTEGER DEFAULT 0,
+                total_flights_completed INTEGER DEFAULT 0,
                 created_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 last_login TEXT
             )
         ''')
         
+        # Add new columns to existing player_profile table if they don't exist
+        try:
+            cursor.execute('ALTER TABLE player_profile ADD COLUMN premium_points INTEGER DEFAULT 0')
+            print("   ✅ Added premium_points column")
+        except sqlite3.OperationalError:
+            print("   ℹ️ premium_points column already exists")
+        
+        try:
+            cursor.execute('ALTER TABLE player_profile ADD COLUMN points_earned_from_flights INTEGER DEFAULT 0')
+            print("   ✅ Added points_earned_from_flights column")
+        except sqlite3.OperationalError:
+            print("   ℹ️ points_earned_from_flights column already exists")
+        
+        try:
+            cursor.execute('ALTER TABLE player_profile ADD COLUMN total_flights_completed INTEGER DEFAULT 0')
+            print("   ✅ Added total_flights_completed column")
+        except sqlite3.OperationalError:
+            print("   ℹ️ total_flights_completed column already exists")
+
         # 2. Enhanced aircraft table with detailed state tracking
         # Drop and recreate to ensure latest schema (including route memory)
         cursor.execute('DROP TABLE IF EXISTS aircraft')
@@ -329,7 +351,7 @@ def create_enhanced_aircraft_schema(db_path: str):
         
         # Insert default player profile WITHOUT base airport (user must select one)
         cursor.execute('''
-            INSERT OR IGNORE INTO player_profile 
+            INSERT OR REPLACE INTO player_profile 
             (id, airline_name, base_airport, cash_balance, created_date)
             VALUES (1, 'Your Airline', NULL, 50000000, ?)
         ''', (datetime.now().isoformat(),))

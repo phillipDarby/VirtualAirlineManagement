@@ -230,3 +230,230 @@ class EnhancedAircraftManager:
             return None
         finally:
             conn.close()
+    
+    def award_flight_completion_points(self, flight_id: str) -> bool:
+        """Award points when a flight is completed"""
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            # Get current flight count and points
+            cursor.execute("SELECT total_flights_completed, premium_points, points_earned_from_flights FROM player_profile WHERE id = 1")
+            profile_data = cursor.fetchone()
+            
+            if profile_data:
+                current_flights = profile_data['total_flights_completed'] or 0
+                total_points = profile_data['premium_points'] or 0
+                earned_points = profile_data['points_earned_from_flights'] or 0
+                
+                # Increment flight count
+                new_flight_count = current_flights + 1
+                
+                # Calculate new earned points based on flights (1000 flights = 1 point)
+                new_earned_points = new_flight_count // 1000
+                points_to_award = new_earned_points - earned_points
+                
+                # Add earned points to total points
+                new_total_points = total_points + points_to_award
+                
+                if points_to_award > 0:
+                    print(f"🌟 Flight #{new_flight_count} completed! Earned {points_to_award} point(s) from flights! Total: {new_total_points}")
+                
+                # Update database
+                cursor.execute("""
+                    UPDATE player_profile 
+                    SET total_flights_completed = ?, premium_points = ?, points_earned_from_flights = ?
+                    WHERE id = 1
+                """, (new_flight_count, new_total_points, new_earned_points))
+                
+                conn.commit()
+                conn.close()
+                
+                if points_to_award > 0:
+                    print(f"🎉 Premium points awarded! Total: {current_points + points_to_award} points")
+                
+                return True
+            else:
+                conn.close()
+                return False
+                
+        except Exception as e:
+            print(f"Error awarding flight completion points: {e}")
+            return False
+    
+    def get_base_airport_costs(self):
+        """Get available base airports and their costs"""
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            # Check if base_airport_costs table has data
+            cursor.execute("SELECT COUNT(*) FROM base_airport_costs")
+            count = cursor.fetchone()[0]
+            
+            if count == 0:
+                # Populate base airports from main airports table
+                print("📍 Populating base airport costs...")
+                self._populate_base_airport_costs(cursor)
+                conn.commit()
+            
+            # Get all base airports with IATA codes from airports table
+            cursor.execute("""
+                SELECT b.airport_code, b.monthly_cost, b.description, b.maintenance_discount, 
+                       b.fuel_discount, b.crew_availability, b.airport_capacity,
+                       a.iata, a.name, a.city, a.country
+                FROM base_airport_costs b 
+                LEFT JOIN airports a ON b.airport_code = a.icao
+                ORDER BY a.iata, b.airport_code
+            """)
+            
+            rows = cursor.fetchall()
+            airports = []
+            
+            for row in rows:
+                # Create display name with IATA code prominently shown
+                iata_code = row[7] or "N/A"
+                icao_code = row[0]
+                airport_name = row[8] or f"{icao_code} Airport"
+                city = row[9] or "Unknown"
+                country = row[10] or "Unknown"
+                
+                display_name = f"{iata_code} ({icao_code}) - {airport_name}, {city}"
+                if country != "Unknown":
+                    display_name += f", {country}"
+                
+                airports.append({
+                    'airport_code': icao_code,  # Keep ICAO as primary identifier for backend
+                    'iata_code': iata_code,     # Add IATA for display
+                    'display_name': display_name,  # Full display with IATA prominent
+                    'monthly_cost': row[1],
+                    'description': row[2] or display_name,
+                    'maintenance_discount': row[3],
+                    'fuel_discount': row[4],
+                    'crew_availability': row[5],
+                    'airport_capacity': row[6],
+                    'city': city,
+                    'country': country
+                })
+            
+            conn.close()
+            return airports
+            
+        except Exception as e:
+            print(f"Error getting base airport costs: {e}")
+            return []
+    
+    def _populate_base_airport_costs(self, cursor):
+        """Populate base airport costs from airports table"""
+        try:
+            # Get all airports
+            cursor.execute("SELECT icao, name FROM airports")
+            airports = cursor.fetchall()
+            
+            print(f"📍 Found {len(airports)} airports to populate as base airports")
+            
+            for airport_code, name in airports:
+                # Calculate costs based on airport type/region
+                if airport_code in ['KJFK', 'KLAX', 'KORD', 'KATL', 'KBOS']:
+                    # Major US hubs - expensive
+                    monthly_cost = 1000000  # $1M/month
+                    maintenance_discount = 0.95
+                    fuel_discount = 0.98
+                    crew_availability = 1.0
+                    airport_capacity = 100
+                elif airport_code in ['EGLL', 'EGKK', 'LFPG', 'EDDF', 'EHAM']:
+                    # Major European hubs
+                    monthly_cost = 800000  # $800K/month
+                    maintenance_discount = 0.96
+                    fuel_discount = 0.97
+                    crew_availability = 0.95
+                    airport_capacity = 90
+                elif airport_code in ['ZBAA', 'ZSPD', 'RJTT', 'RKSI', 'VHHH']:
+                    # Major Asian hubs
+                    monthly_cost = 600000  # $600K/month
+                    maintenance_discount = 0.92
+                    fuel_discount = 0.95
+                    crew_availability = 0.85
+                    airport_capacity = 80
+                else:
+                    # Regional airports - cheaper
+                    monthly_cost = 200000  # $200K/month
+                    maintenance_discount = 0.90
+                    fuel_discount = 0.93
+                    crew_availability = 0.75
+                    airport_capacity = 50
+                
+                cursor.execute("""
+                    INSERT OR REPLACE INTO base_airport_costs 
+                    (airport_code, monthly_cost, maintenance_discount, fuel_discount, 
+                     crew_availability, airport_capacity, description)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (airport_code, monthly_cost, maintenance_discount, fuel_discount,
+                      crew_availability, airport_capacity, name or f"{airport_code} Airport"))
+            
+            print(f"✅ Populated {len(airports)} base airports")
+            
+        except Exception as e:
+            print(f"Error populating base airport costs: {e}")
+    
+    def _complete_flight(self, flight_id: str):
+        """Complete a flight and award points"""
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            # Mark flight as completed
+            cursor.execute("""
+                UPDATE flights 
+                SET status = 'completed', actual_arrival = CURRENT_TIMESTAMP
+                WHERE id = ?
+            """, (flight_id,))
+            
+            # Mark aircraft as parked at destination
+            cursor.execute("""
+                UPDATE aircraft 
+                SET state = 'parked', current_airport = (
+                    SELECT destination_airport FROM flights WHERE id = ?
+                )
+                WHERE id = (SELECT aircraft_id FROM flights WHERE id = ?)
+            """, (flight_id, flight_id))
+            
+            conn.commit()
+            conn.close()
+            
+            # Award points for completing the flight
+            self.award_flight_completion_points(flight_id)
+            
+            print(f"✅ Flight {flight_id} completed successfully")
+            
+        except Exception as e:
+            print(f"Error completing flight {flight_id}: {e}")
+    
+    def get_active_flights(self):
+        """Get all active flights for enhanced aircraft"""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute("""
+                SELECT f.*, a.registration, a.model 
+                FROM flights f 
+                JOIN aircraft a ON f.aircraft_id = a.id 
+                WHERE f.status IN ('active', 'scheduled', 'departing', 'en_route', 'arriving')
+                ORDER BY f.scheduled_departure DESC
+            """)
+            
+            rows = cursor.fetchall()
+            flights = []
+            
+            for row in rows:
+                flight_dict = dict(row)
+                flights.append(flight_dict)
+            
+            return flights
+            
+        except Exception as e:
+            print(f"Error getting active flights: {e}")
+            return []
+        finally:
+            conn.close()

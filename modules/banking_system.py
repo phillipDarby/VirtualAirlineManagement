@@ -345,9 +345,15 @@ class BankingSystem:
                 loan_id, principal, remaining_balance, hourly_rate, monthly_payment, start_date, end_date, status, collateral_type, collateral_value = loan
                 
                 if remaining_balance > 0:
-                    # Apply 50% hourly interest
+                    # Apply 50% hourly interest with maximum cap to prevent infinite values
                     hourly_interest = remaining_balance * hourly_rate
                     new_balance = remaining_balance + hourly_interest
+                    
+                    # Cap at maximum to prevent infinite/overflow values
+                    MAX_LOAN_BALANCE = 1e15  # 1 quadrillion dollars max
+                    if new_balance > MAX_LOAN_BALANCE or hourly_interest == float('inf') or new_balance == float('inf'):
+                        new_balance = MAX_LOAN_BALANCE
+                        hourly_interest = MAX_LOAN_BALANCE - remaining_balance
                     
                     # Update loan balance
                     cursor.execute('''

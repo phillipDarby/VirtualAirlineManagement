@@ -1338,12 +1338,21 @@ def api_economics():
         try:
             conn = sqlite3.connect(db_path)
             cursor = conn.cursor()
-            cursor.execute("SELECT cash_balance FROM player_profile WHERE id = 1")
-            latest_balance = cursor.fetchone()
-            cash_balance = (latest_balance[0] / 1000000) if latest_balance else 100.0
+            cursor.execute("SELECT cash_balance, premium_points, total_flights_completed FROM player_profile WHERE id = 1")
+            player_data = cursor.fetchone()
+            if player_data:
+                cash_balance = player_data[0] / 1000000  # Convert to millions for display
+                premium_points = player_data[1] if player_data[1] is not None else 0
+                total_flights = player_data[2] if player_data[2] is not None else 0
+            else:
+                cash_balance = 100.0
+                premium_points = 0
+                total_flights = 0
             conn.close()
         except:
             cash_balance = 100.0
+            premium_points = 0
+            total_flights = 0
         
         # Calculate fleet value from enhanced aircraft
         fleet_value = 0
@@ -1487,11 +1496,256 @@ def api_economics():
             'cost_breakdown': cost_breakdown,
             'route_performance': route_performance,
             'fleet_size': fleet_size,
-            'bankruptcy': bankruptcy
+            'bankruptcy': bankruptcy,
+            'premium_points': premium_points,
+            'total_flights_completed': total_flights
         })
         
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+@app.route('/api/purchase_premium', methods=['POST'])
+def api_purchase_premium():
+    """Purchase premium aircraft with points"""
+    try:
+        data = request.get_json()
+        aircraft_id = data.get('aircraft_id')
+        
+        if not aircraft_id:
+            return jsonify({'success': False, 'message': 'Aircraft ID required'})
+        
+        # Check if player has enough points
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("SELECT premium_points FROM player_profile WHERE id = 1")
+        profile_data = cursor.fetchone()
+        
+        if not profile_data:
+            conn.close()
+            return jsonify({'success': False, 'message': 'Player profile not found'})
+        
+        current_points = profile_data[0] or 0
+        
+        if current_points < 100:
+            conn.close()
+            return jsonify({
+                'success': False, 
+                'message': f'Insufficient points. Need 100 but only have {current_points}'
+            })
+        
+        # Get aircraft details from marketplace
+        if not aircraft_marketplace:
+            conn.close()
+            return jsonify({'success': False, 'message': 'Marketplace not available'})
+        
+        # Find the aircraft in marketplace
+        all_aircraft = aircraft_marketplace.get_available_aircraft()
+        target_aircraft = None
+        
+        for aircraft in all_aircraft:
+            if aircraft.id == aircraft_id:
+                target_aircraft = aircraft
+                break
+        
+        if not target_aircraft:
+            conn.close()
+            return jsonify({'success': False, 'message': 'Aircraft not found in marketplace'})
+        
+        # Verify it's an A390
+        if target_aircraft.spec.model != 'A390':
+            conn.close()
+            return jsonify({'success': False, 'message': 'Premium purchase only available for A390 aircraft'})
+        
+        # Deduct points and "purchase" the aircraft (add to enhanced fleet)
+        new_points = current_points - 100
+        
+        cursor.execute("""
+            UPDATE player_profile 
+            SET premium_points = ? 
+            WHERE id = 1
+        """, (new_points,))
+        
+        # Add aircraft to enhanced fleet using the enhanced aircraft manager
+        if enhanced_aircraft_manager:
+            # Generate a unique aircraft registration
+            import uuid
+            registration = f"A390-{str(uuid.uuid4())[:4].upper()}"
+            
+            # Add aircraft to enhanced fleet
+            aircraft_data = {
+                'id': f"PREMIUM_{aircraft_id}",
+                'registration': registration,
+                'model': 'A390',
+                'manufacturer': 'Airbus',
+                'category': 'Ultra Wide Body',
+                'passenger_capacity': 999999999,
+                'cargo_capacity': 999999999.0,
+                'max_range': 15000,
+                'cruise_speed': 700,
+                'fuel_capacity': 500000.0,
+                'fuel_burn_per_hour': 15000.0,
+                'mtow': 999999.0,
+                'runway_length_required': 4000,
+                'crew_required': 4,
+                'fuel_gallons': 500000.0,
+                'condition_percent': 100.0,
+                'state': 'parked',
+                'current_airport': 'KJFK',  # Default to JFK
+                'base_airport': 'KJFK'
+            }
+            
+            # Insert into aircraft table
+            cursor.execute('''
+                INSERT INTO aircraft (
+                    id, registration, model, manufacturer, category,
+                    passenger_capacity, cargo_capacity, max_range, cruise_speed,
+                    fuel_capacity, fuel_burn_per_hour, mtow, runway_length_required, crew_required,
+                    fuel_gallons, condition_percent, state, current_airport, base_airport
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                aircraft_data['id'], aircraft_data['registration'], aircraft_data['model'],
+                aircraft_data['manufacturer'], aircraft_data['category'],
+                aircraft_data['passenger_capacity'], aircraft_data['cargo_capacity'],
+                aircraft_data['max_range'], aircraft_data['cruise_speed'],
+                aircraft_data['fuel_capacity'], aircraft_data['fuel_burn_per_hour'],
+                aircraft_data['mtow'], aircraft_data['runway_length_required'], aircraft_data['crew_required'],
+                aircraft_data['fuel_gallons'], aircraft_data['condition_percent'],
+                aircraft_data['state'], aircraft_data['current_airport'], aircraft_data['base_airport']
+            ))
+        
+        conn.commit()
+        conn.close()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Premium A390 {registration} purchased successfully!',
+            'remaining_points': new_points,
+            'aircraft_registration': registration
+        })
+        
+    except Exception as e:
+        print(f"Error in premium purchase: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': f'Purchase failed: {str(e)}'})
+
+@app.route('/api/purchase_points', methods=['POST'])
+def api_purchase_points():
+    """Purchase premium points with cash"""
+    try:
+        data = request.get_json()
+        points_to_buy = data.get('points', 1)
+        
+        if points_to_buy <= 0:
+            return jsonify({'success': False, 'message': 'Invalid points amount'})
+        
+        # Each point costs $1B = $1,000,000,000
+        cost_per_point = 1000000000  # $1B in actual dollars
+        total_cost = cost_per_point * points_to_buy
+        
+        # Get current player data
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("SELECT cash_balance, premium_points FROM player_profile WHERE id = 1")
+        profile_data = cursor.fetchone()
+        
+        if not profile_data:
+            conn.close()
+            return jsonify({'success': False, 'message': 'Player profile not found'})
+        
+        current_cash = profile_data[0] or 0
+        current_points = profile_data[1] or 0
+        
+        if current_cash < total_cost:
+            conn.close()
+            return jsonify({
+                'success': False, 
+                'message': f'Insufficient funds. Need ${total_cost:,.0f} but only have ${current_cash:,.0f}'
+            })
+        
+        # Deduct cash and add points
+        new_cash = current_cash - total_cost
+        new_points = current_points + points_to_buy
+        
+        cursor.execute("""
+            UPDATE player_profile 
+            SET cash_balance = ?, premium_points = ? 
+            WHERE id = 1
+        """, (new_cash, new_points))
+        
+        conn.commit()
+        conn.close()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Successfully purchased {points_to_buy} premium point{"s" if points_to_buy > 1 else ""}!',
+            'new_points': new_points,
+            'new_cash_balance': new_cash / 1000000,  # Convert to millions for display
+            'cost': total_cost
+        })
+        
+    except Exception as e:
+        print(f"Error in points purchase: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': f'Purchase failed: {str(e)}'})
+
+@app.route('/api/use_speed_point', methods=['POST'])
+def api_use_speed_point():
+    """Use a premium point to change time speed"""
+    try:
+        data = request.get_json()
+        new_speed = data.get('new_speed')
+        
+        if new_speed is None:
+            return jsonify({'success': False, 'message': 'Speed value required'})
+        
+        # Get current player data
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("SELECT premium_points FROM player_profile WHERE id = 1")
+        profile_data = cursor.fetchone()
+        
+        if not profile_data:
+            conn.close()
+            return jsonify({'success': False, 'message': 'Player profile not found'})
+        
+        current_points = profile_data[0] or 0
+        
+        if current_points < 1:
+            conn.close()
+            return jsonify({
+                'success': False, 
+                'message': f'Insufficient points. Need 1 but only have {current_points}'
+            })
+        
+        # Deduct 1 point
+        new_points = current_points - 1
+        
+        cursor.execute("""
+            UPDATE player_profile 
+            SET premium_points = ? 
+            WHERE id = 1
+        """, (new_points,))
+        
+        conn.commit()
+        conn.close()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Time speed changed to {new_speed}x for 1 premium point',
+            'remaining_points': new_points,
+            'new_speed': new_speed
+        })
+        
+    except Exception as e:
+        print(f"Error using speed point: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': f'Speed change failed: {str(e)}'})
 
 @app.route('/api/flight_history')
 def api_flight_history():
