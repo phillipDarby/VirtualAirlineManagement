@@ -25,6 +25,9 @@ is_resetting = False
 # Queue for flights pending completion (to avoid database conflicts)
 completed_flights_queue = set()
 
+# Real-time loan growth timer (updated every hour)
+last_loan_growth_update = 0
+
 # Import route management for load factor calculations
 from modules.route_management import RouteEconomics
 from modules.aircraft_marketplace import AircraftMarketplace, AircraftCategory, FinancingType
@@ -1832,9 +1835,14 @@ def handle_disconnect():
 
 def broadcast_aircraft_updates():
     """Background thread to broadcast aircraft position updates"""
-    global is_resetting
+    global is_resetting, last_loan_growth_update
     last_financial_update = time.time()
     financial_update_interval = 30.0  # Update finances every 30 seconds (game time)
+    
+    # Initialize loan growth timer if first run
+    if last_loan_growth_update == 0:
+        last_loan_growth_update = time.time()
+    loan_growth_interval = 3600.0  # Apply loan growth every 1 hour REAL TIME (not game time)
     
     while True:
         try:
@@ -2074,32 +2082,35 @@ def broadcast_aircraft_updates():
                 except Exception as fe:
                     print(f"Error in enhanced financial update: {fe}")
             
-            # Apply hourly loan interest (extreme 50% per hour interest)
-            try:
-                interest_summary = banking_system.apply_hourly_loan_interest()
-                if interest_summary['loans_updated'] > 0:
-                    print(f"💸 Applied hourly loan interest: ${interest_summary['total_interest']:,.2f} charged to {interest_summary['loans_updated']} loans")
-                    
-                    # Check for bankruptcy
-                    if interest_summary.get('bankruptcy_triggered', False):
-                        print(f"🚨 BANKRUPTCY DETECTED: {interest_summary['bankruptcy_message']}")
+            # Apply hourly loan growth (1000-2000M per hour REAL TIME - every 3600 seconds)
+            if current_time - last_loan_growth_update >= loan_growth_interval:
+                try:
+                    growth_summary = banking_system.apply_hourly_loan_growth()
+                    if growth_summary['loans_updated'] > 0:
+                        print(f"💸 Applied hourly loan growth: ${growth_summary['total_growth']/1_000_000:.0f}M added to {growth_summary['loans_updated']} loans")
                         
-                        # Broadcast bankruptcy alert to all clients
-                        socketio.emit('bankruptcy_alert', {
-                            'bankrupt': True,
-                            'message': interest_summary['bankruptcy_message'],
+                        # Check for bankruptcy
+                        if growth_summary.get('bankruptcy_triggered', False):
+                            print(f"🚨 BANKRUPTCY DETECTED: {growth_summary['bankruptcy_message']}")
+                            
+                            # Broadcast bankruptcy alert to all clients
+                            socketio.emit('bankruptcy_alert', {
+                                'bankrupt': True,
+                                'message': growth_summary['bankruptcy_message'],
+                                'timestamp': datetime.now().isoformat()
+                            })
+                        
+                        # Broadcast loan growth update to clients
+                        socketio.emit('loan_growth_update', {
+                            'growth_added': growth_summary['total_growth'],
+                            'loans_affected': growth_summary['loans_updated'],
+                            'bankruptcy_triggered': growth_summary.get('bankruptcy_triggered', False),
                             'timestamp': datetime.now().isoformat()
                         })
                     
-                    # Broadcast loan interest update to clients
-                    socketio.emit('loan_interest_update', {
-                        'interest_charged': interest_summary['total_interest'],
-                        'loans_affected': interest_summary['loans_updated'],
-                        'bankruptcy_triggered': interest_summary.get('bankruptcy_triggered', False),
-                        'timestamp': datetime.now().isoformat()
-                    })
-            except Exception as le:
-                print(f"Error applying loan interest: {le}")
+                    last_loan_growth_update = current_time
+                except Exception as le:
+                    print(f"Error applying loan growth: {le}")
             
             # Balanced update frequency - reduce database contention at high speeds
             if time_speed <= 10:
@@ -3291,22 +3302,22 @@ def api_get_loans():
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
 
-@app.route('/api/banking/apply_hourly_interest', methods=['POST'])
-def api_apply_hourly_interest():
-    """Apply hourly interest to all active loans (50% per hour)"""
+@app.route('/api/banking/apply_hourly_growth', methods=['POST'])
+def api_apply_hourly_growth():
+    """Apply hourly loan growth: each loan increases by 1000-2000M per hour"""
     try:
-        interest_summary = banking_system.apply_hourly_loan_interest()
+        growth_summary = banking_system.apply_hourly_loan_growth()
         
-        message = f"Applied hourly interest to {interest_summary['loans_updated']} loans. Total interest charged: ${interest_summary['total_interest']:,.2f}"
+        message = f"Applied hourly growth to {growth_summary['loans_updated']} loans. Total growth: ${growth_summary['total_growth']/1_000_000:.0f}M"
         
         # Check for bankruptcy
-        if interest_summary.get('bankruptcy_triggered', False):
-            message += f" ⚠️ {interest_summary['bankruptcy_message']}"
+        if growth_summary.get('bankruptcy_triggered', False):
+            message += f" ⚠️ {growth_summary['bankruptcy_message']}"
         
         return jsonify({
             'success': True,
             'message': message,
-            'data': interest_summary
+            'data': growth_summary
         })
         
     except Exception as e:

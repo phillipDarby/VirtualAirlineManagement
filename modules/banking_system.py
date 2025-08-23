@@ -209,24 +209,23 @@ class BankingSystem:
     # Loan Management
     def apply_for_loan(self, amount: float, term_months: int = 60, 
                       collateral_type: str = None, collateral_value: float = None) -> tuple[bool, str, Optional[str]]:
-        """Apply for a loan"""
+        """Apply for a loan - now automatically grows every hour between 1000-2000M"""
         import uuid
+        import random
         
         if amount <= 0:
             return False, "Loan amount must be positive", None
         
-        # EXTREME HIGH-INTEREST RATE SYSTEM: 50% per hour
-        # $1000 borrowed becomes $1500 in 1 hour
-        hourly_rate = 0.50  # 50% per hour
+        # Moderate interest rate: 5% annually (converted to hourly compounding)
+        annual_rate = 0.05  # 5% per year
+        hourly_rate = annual_rate / (365 * 24)  # Convert to hourly rate
         
-        # Calculate what the loan will be worth after 1 hour
-        # For display purposes, show monthly payment but actual interest compounds hourly
-        hours_in_month = 24 * 30  # 720 hours per month
-        monthly_multiplier = (1 + hourly_rate) ** hours_in_month
-        monthly_payment = amount * monthly_multiplier / term_months  # Spread over loan term
-        
-        # Store hourly rate in database (convert to decimal for storage)
-        base_rate = hourly_rate  # Store as hourly rate, not annual
+        # Calculate monthly payment
+        monthly_rate = annual_rate / 12
+        if monthly_rate > 0:
+            monthly_payment = amount * (monthly_rate * (1 + monthly_rate)**term_months) / ((1 + monthly_rate)**term_months - 1)
+        else:
+            monthly_payment = amount / term_months
         
         loan_id = str(uuid.uuid4())
         now = datetime.now()
@@ -236,28 +235,34 @@ class BankingSystem:
         cursor = conn.cursor()
         
         try:
+            # Convert amount from millions to actual dollars for internal storage
+            amount_dollars = amount * 1_000_000
+            monthly_payment_dollars = monthly_payment * 1_000_000
+            
             cursor.execute('''
                 INSERT INTO loans (
                     id, principal_amount, remaining_balance, interest_rate,
                     monthly_payment, start_date, end_date, status,
                     collateral_type, collateral_value
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (loan_id, amount, amount, base_rate, monthly_payment,
+            ''', (loan_id, amount_dollars, amount_dollars, hourly_rate, monthly_payment_dollars,
                   now.isoformat(), end_date.isoformat(), LoanStatus.ACTIVE.value,
                   collateral_type, collateral_value))
             
-            # Add loan amount to player's cash
+            # Add loan amount to airline finances (not player_profile)
             cursor.execute('''
-                UPDATE player_profile 
-                SET cash_balance = cash_balance + ?
-                WHERE id = 1
-            ''', (amount,))
+                INSERT INTO airline_finances (date, cash_balance, revenue, expenses, profit_loss, notes)
+                SELECT ?, 
+                       COALESCE((SELECT cash_balance FROM airline_finances ORDER BY date DESC LIMIT 1), 0) + ?, 
+                       ?, 0, ?, ?
+            ''', (now.isoformat(), amount_dollars, amount_dollars, amount_dollars, 
+                  f"Loan disbursement: ${amount:.1f}M at {annual_rate*100:.1f}% APR"))
             
             self._record_transaction(cursor, None, loan_id, TransactionType.LOAN_DISBURSEMENT,
-                                   amount, f"Loan disbursement: ${amount:,.2f} at {base_rate*100:.2f}% APR")
+                                   amount_dollars, f"Loan disbursement: ${amount:.1f}M at {annual_rate*100:.1f}% APR")
             
             conn.commit()
-            return True, f"Loan approved! ${amount:,.2f} at {base_rate*100:.2f}% PER HOUR (EXTREME RATE!), Monthly payment: ${monthly_payment:,.2f}", loan_id
+            return True, f"Loan approved! ${amount:.1f}M at {annual_rate*100:.1f}% APR, Monthly payment: ${monthly_payment:.1f}M", loan_id
             
         except Exception as e:
             conn.rollback()
@@ -283,12 +288,17 @@ class BankingSystem:
             # Use monthly payment if no amount specified
             if payment_amount is None:
                 payment_amount = min(monthly_payment, remaining_balance)
+            else:
+                # Convert from millions to dollars
+                payment_amount = payment_amount * 1_000_000
             
-            # Check player has enough money
-            cursor.execute("SELECT cash_balance FROM player_profile WHERE id = 1")
+            # Check airline has enough money (from airline_finances)
+            cursor.execute("SELECT cash_balance FROM airline_finances ORDER BY date DESC LIMIT 1")
             balance_row = cursor.fetchone()
-            if not balance_row or balance_row[0] < payment_amount:
-                return False, f"Insufficient funds. Payment amount: ${payment_amount:,.2f}"
+            current_cash = balance_row[0] if balance_row else 0
+            
+            if current_cash < payment_amount:
+                return False, f"Insufficient funds. Payment amount: ${payment_amount/1_000_000:.1f}M but only have ${current_cash/1_000_000:.1f}M"
             
             # Make payment
             new_balance = remaining_balance - payment_amount
@@ -299,22 +309,24 @@ class BankingSystem:
                 WHERE id = ?
             ''', (new_balance, loan_id))
             
+            # Update airline finances
+            new_cash_balance = current_cash - payment_amount
             cursor.execute('''
-                UPDATE player_profile 
-                SET cash_balance = cash_balance - ?
-                WHERE id = 1
-            ''', (payment_amount,))
+                INSERT INTO airline_finances (date, cash_balance, revenue, expenses, profit_loss, notes)
+                VALUES (?, ?, ?, ?, ?, ?)
+            ''', (datetime.now().isoformat(), new_cash_balance, 0, payment_amount, 
+                  -payment_amount, f"Loan payment: ${payment_amount/1_000_000:.1f}M"))
             
             # Mark as paid off if balance is zero
-            if new_balance <= 0.01:  # Account for floating point precision
+            if new_balance <= 1000:  # Account for rounding (less than $1000 remaining)
                 cursor.execute('''
                     UPDATE loans 
                     SET status = ?, remaining_balance = 0
                     WHERE id = ?
                 ''', (LoanStatus.PAID_OFF.value, loan_id))
-                message = f"Loan paid off! Final payment: ${payment_amount:,.2f}"
+                message = f"Loan paid off! Final payment: ${payment_amount/1_000_000:.1f}M"
             else:
-                message = f"Payment made: ${payment_amount:,.2f}. Remaining balance: ${new_balance:,.2f}"
+                message = f"Payment made: ${payment_amount/1_000_000:.1f}M. Remaining balance: ${new_balance/1_000_000:.1f}M"
             
             self._record_transaction(cursor, None, loan_id, TransactionType.LOAN_PAYMENT,
                                    payment_amount, message)
@@ -329,12 +341,14 @@ class BankingSystem:
             conn.close()
     
     # Interest and Maintenance
-    def apply_hourly_loan_interest(self) -> Dict:
-        """Apply extreme hourly interest to all active loans (50% per hour)"""
+    def apply_hourly_loan_growth(self) -> Dict:
+        """Apply hourly loan growth: each loan increases by 1000-2000M every real hour"""
+        import random
+        
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         
-        interest_summary = {"loans_updated": 0, "total_interest": 0.0}
+        growth_summary = {"loans_updated": 0, "total_growth": 0.0}
         
         try:
             # Get all active loans
@@ -345,15 +359,18 @@ class BankingSystem:
                 loan_id, principal, remaining_balance, hourly_rate, monthly_payment, start_date, end_date, status, collateral_type, collateral_value = loan
                 
                 if remaining_balance > 0:
-                    # Apply 50% hourly interest with maximum cap to prevent infinite values
-                    hourly_interest = remaining_balance * hourly_rate
-                    new_balance = remaining_balance + hourly_interest
+                    # Random growth between 1000-2000M (convert to dollars)
+                    growth_millions = random.uniform(1000, 2000)  # 1000-2000M
+                    growth_dollars = growth_millions * 1_000_000  # Convert to actual dollars
                     
-                    # Cap at maximum to prevent infinite/overflow values
+                    new_balance = remaining_balance + growth_dollars
+                    
+                    # Cap at reasonable maximum to prevent overflow
                     MAX_LOAN_BALANCE = 1e15  # 1 quadrillion dollars max
-                    if new_balance > MAX_LOAN_BALANCE or hourly_interest == float('inf') or new_balance == float('inf'):
+                    if new_balance > MAX_LOAN_BALANCE:
                         new_balance = MAX_LOAN_BALANCE
-                        hourly_interest = MAX_LOAN_BALANCE - remaining_balance
+                        growth_dollars = MAX_LOAN_BALANCE - remaining_balance
+                        growth_millions = growth_dollars / 1_000_000
                     
                     # Update loan balance
                     cursor.execute('''
@@ -363,23 +380,22 @@ class BankingSystem:
                     ''', (new_balance, loan_id))
                     
                     self._record_transaction(cursor, None, loan_id, TransactionType.INTEREST_CHARGED,
-                                           hourly_interest, f"Hourly interest: {hourly_rate*100:.1f}% per hour")
+                                           growth_dollars, f"Hourly loan growth: +${growth_millions:.0f}M")
                     
-                    interest_summary["loans_updated"] += 1
-                    interest_summary["total_interest"] += hourly_interest
+                    growth_summary["loans_updated"] += 1
+                    growth_summary["total_growth"] += growth_dollars
             
             conn.commit()
             
-            # Check for bankruptcy after applying interest
+            # Check for bankruptcy after applying growth
             is_bankrupt, bankruptcy_message = self.check_bankruptcy()
             if is_bankrupt:
-                interest_summary["bankruptcy_triggered"] = True
-                interest_summary["bankruptcy_message"] = bankruptcy_message
-                # Note: We don't auto-declare bankruptcy here, let the frontend handle it
+                growth_summary["bankruptcy_triggered"] = True
+                growth_summary["bankruptcy_message"] = bankruptcy_message
             else:
-                interest_summary["bankruptcy_triggered"] = False
+                growth_summary["bankruptcy_triggered"] = False
             
-            return interest_summary
+            return growth_summary
             
         except Exception as e:
             conn.rollback()
@@ -403,16 +419,20 @@ class BankingSystem:
             total_debt_row = cursor.fetchone()
             total_debt = total_debt_row[0] if total_debt_row and total_debt_row[0] else 0.0
             
-            # Get current cash balance
-            cursor.execute("SELECT cash_balance FROM player_profile WHERE id = 1")
+            # Get current cash balance from airline_finances
+            cursor.execute("SELECT cash_balance FROM airline_finances ORDER BY date DESC LIMIT 1")
             cash_row = cursor.fetchone()
             current_cash = cash_row[0] if cash_row else 0.0
             
-            # Check bankruptcy conditions: >$1000M debt AND $0 cash
-            if total_debt > 1000.0 and current_cash <= 0.0:
-                return True, f"BANKRUPTCY! Outstanding loans: ${total_debt:,.0f}M with $0 cash remaining"
+            # Convert debt to millions for comparison
+            total_debt_millions = total_debt / 1_000_000
+            current_cash_millions = current_cash / 1_000_000
             
-            return False, f"Financial status OK - Debt: ${total_debt:,.0f}M, Cash: ${current_cash:,.0f}M"
+            # Check bankruptcy conditions: >$1000M debt AND $0 cash
+            if total_debt_millions > 1000.0 and current_cash_millions <= 0.0:
+                return True, f"BANKRUPTCY! Outstanding loans: ${total_debt_millions:,.0f}M with $0 cash remaining"
+            
+            return False, f"Financial status OK - Debt: ${total_debt_millions:,.0f}M, Cash: ${current_cash_millions:,.0f}M"
             
         except Exception as e:
             return False, f"Error checking bankruptcy: {str(e)}"
