@@ -289,12 +289,12 @@ class SecondaryAircraftMarket:
     def calculate_market_value(self, aircraft_type: str, age_years: float, 
                              total_hours: int, condition: str) -> float:
         """Calculate current market value of aircraft."""
-        # Special pricing for A390
+        # Special pricing for A390 - points only, not dollars
         if aircraft_type == "A390":
             if age_years >= 20:
-                return 50_000_000  # 50 points (million) for very old A390
+                return 50_000_000  # 50 points for very old A390 (displayed as points)
             else:
-                return 100_000_000  # 100 points (million) for normal A390
+                return 100_000_000  # 100 points for normal A390 (displayed as points)
         
         # Base values for different aircraft types (in millions)
         base_values = {
@@ -314,27 +314,31 @@ class SecondaryAircraftMarket:
         
         base_value = base_values.get(aircraft_type, 100.0) * 1_000_000
         
-        # Age depreciation (4% per year, but market conditions can vary)
-        age_factor = max(0.2, 1 - (age_years * 0.04))
+        # Reduced age depreciation (1.5% per year instead of 4%)
+        age_factor = max(0.4, 1 - (age_years * 0.015))  # Minimum 40% retention
         
-        # Hours depreciation (high-time aircraft worth less)
-        max_hours = {"narrow": 100000, "wide": 120000, "regional": 80000}
+        # Less harsh hours depreciation
+        max_hours = {"narrow": 120000, "wide": 150000, "regional": 100000}  # Higher thresholds
         aircraft_category = self.get_aircraft_category(aircraft_type)
-        hours_factor = max(0.5, 1 - (total_hours / max_hours.get(aircraft_category, 100000)))
+        hours_factor = max(0.7, 1 - (total_hours / max_hours.get(aircraft_category, 120000) * 0.5))  # Less penalty
         
-        # Condition factor
+        # Improved condition factors
         condition_multipliers = {
-            "Excellent": 1.1,
-            "Good": 1.0,
-            "Fair": 0.85,
-            "Poor": 0.7
+            "Excellent": 1.15,  # 15% premium
+            "Good": 1.0,        # Full value
+            "Fair": 0.88,       # 12% discount (was 15%)
+            "Poor": 0.78        # 22% discount (was 30%)
         }
         condition_factor = condition_multipliers.get(condition, 1.0)
         
-        # Market conditions (random fluctuation ±15%)
-        market_factor = random.uniform(0.85, 1.15)
+        # Reduced market fluctuation (±8% instead of ±15%)
+        market_factor = random.uniform(0.92, 1.08)
         
         market_value = base_value * age_factor * hours_factor * condition_factor * market_factor
+        
+        # Apply minimum value floor - aircraft retain significant value
+        minimum_value = base_value * 0.45  # Never go below 45% of base price
+        market_value = max(market_value, minimum_value)
         
         return round(market_value, -4)  # Round to nearest $10k
     

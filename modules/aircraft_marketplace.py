@@ -393,38 +393,42 @@ class AircraftMarketplace:
         """Calculate realistic market value based on depreciation"""
         base_value = spec.base_price
         
-        # Special pricing for A390
+        # Special pricing for A390 - points only, not dollars
         if spec.model == "A390":
             if age_years >= 20:
-                return 50.0  # 50 points for very old A390
+                return 50.0  # 50 points for very old A390 (display as points)
             else:
-                return 100.0  # 100 points for normal A390
+                return 100.0  # 100 points for normal A390 (display as points)
         
-        # Age depreciation (aircraft typically depreciate 3-5% per year)
-        age_factor = (1 - 0.04) ** age_years
+        # Reduced age depreciation (1.5% per year instead of 4%)
+        age_factor = (1 - 0.015) ** age_years
         
-        # Condition factor
+        # Improved condition factors (less harsh penalties)
         condition_factors = {
-            AircraftCondition.NEW: 1.0,
-            AircraftCondition.EXCELLENT: 0.95,
-            AircraftCondition.GOOD: 0.85,
-            AircraftCondition.FAIR: 0.70,
-            AircraftCondition.POOR: 0.50
+            AircraftCondition.NEW: 1.1,        # 10% premium for new
+            AircraftCondition.EXCELLENT: 1.0,  # Full value
+            AircraftCondition.GOOD: 0.92,      # 8% discount (was 15%)
+            AircraftCondition.FAIR: 0.85,      # 15% discount (was 30%)
+            AircraftCondition.POOR: 0.75       # 25% discount (was 50%)
         }
         
-        # High utilization penalty
+        # Reduced utilization penalty
         expected_hours = age_years * 3000
-        if flight_hours > expected_hours * 1.3:
-            utilization_factor = 0.9
-        elif flight_hours < expected_hours * 0.7:
-            utilization_factor = 1.05  # Low utilization can be good
+        if flight_hours > expected_hours * 1.5:  # More lenient threshold
+            utilization_factor = 0.95  # Smaller penalty
+        elif flight_hours < expected_hours * 0.5:
+            utilization_factor = 1.08  # Better bonus for low utilization
         else:
             utilization_factor = 1.0
         
         market_value = base_value * age_factor * condition_factors[condition] * utilization_factor
         
-        # Add some market randomness
-        market_value *= random.uniform(0.9, 1.1)
+        # Reduced market randomness (±5% instead of ±10%)
+        market_value *= random.uniform(0.95, 1.05)
+        
+        # Apply minimum value floor (aircraft retain more value)
+        minimum_value = base_value * 0.4  # Never go below 40% of base price
+        market_value = max(market_value, minimum_value)
         
         return round(market_value, 2)
     
@@ -530,7 +534,7 @@ class AircraftMarketplace:
         return aircraft_list
     
     def purchase_aircraft(self, aircraft_id: str, financing_type: FinancingType, 
-                         down_payment: float = 0) -> Tuple[bool, str, OwnedAircraft]:
+                         down_payment: float = 0, use_points: bool = False) -> Tuple[bool, str, OwnedAircraft]:
         """Purchase an aircraft from the marketplace"""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
@@ -542,14 +546,80 @@ class AircraftMarketplace:
         if not row:
             return False, "Aircraft not found in marketplace", None
         
-        # Check airline's current cash balance
+        # Create MarketAircraft object first to check if it's A390
+        spec_data = json.loads(row[13])
+        spec = self._dict_to_spec(spec_data)
+        
+        # Check if this is a points-only aircraft (A390)
+        if self.is_aircraft_points_only(spec.model):
+            if not use_points:
+                return False, "A390 can only be purchased with points, not money!", None
+            
+            # Handle points purchase
+            points_cost = int(row[6])  # asking_price field contains points for A390
+            success, message, new_points = self.spend_points(points_cost, f"Purchased {spec.model} ({aircraft_id})")
+            
+            if not success:
+                return False, message, None
+                
+            # Create owned aircraft (A390 purchased with points)
+            owned_aircraft = OwnedAircraft(
+                id=aircraft_id,
+                spec=spec,
+                condition=AircraftCondition(row[2]),
+                age_years=row[3],
+                total_flight_hours=row[4],
+                cycles=row[5],
+                purchase_price=0,  # No money cost
+                current_value=0,   # Points-based aircraft have no monetary value
+                financing_type=FinancingType.CASH,  # Points are like cash
+                monthly_payment=0,
+                remaining_payments=0,
+                location=row[9],
+                maintenance_due_hours=row[11],
+                last_maintenance=datetime.now() - timedelta(days=30),
+                utilization_hours_month=0,
+                route_assignments=[]
+            )
+            
+            # Save to database
+            cursor.execute('''
+                INSERT INTO owned_aircraft VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                owned_aircraft.id, owned_aircraft.spec.model, owned_aircraft.condition.value,
+                owned_aircraft.age_years, owned_aircraft.total_flight_hours, owned_aircraft.cycles,
+                owned_aircraft.purchase_price, owned_aircraft.current_value, owned_aircraft.financing_type.value,
+                owned_aircraft.monthly_payment, owned_aircraft.remaining_payments, owned_aircraft.location,
+                owned_aircraft.maintenance_due_hours, owned_aircraft.last_maintenance.isoformat(),
+                owned_aircraft.utilization_hours_month, json.dumps(owned_aircraft.route_assignments),
+                json.dumps(self._spec_to_dict(owned_aircraft.spec))
+            ))
+            
+            # Record transaction
+            cursor.execute('''
+                INSERT INTO aircraft_transactions (aircraft_id, transaction_type, amount, transaction_date, details)
+                VALUES (?, ?, ?, ?, ?)
+            ''', (aircraft_id, "purchase_points", points_cost, datetime.now().isoformat(),
+                  json.dumps({"points_spent": points_cost, "condition": owned_aircraft.condition.value})))
+            
+            # Remove from market
+            cursor.execute("DELETE FROM market_aircraft WHERE id = ?", (aircraft_id,))
+            
+            conn.commit()
+            conn.close()
+            
+            return True, f"A390 purchased with {points_cost} points! Remaining points: {new_points}", owned_aircraft
+        
+        # Regular money-based purchase for non-A390 aircraft
+        if use_points:
+            return False, "Only A390 aircraft can be purchased with points!", None
+            
+        # Check airline's current cash balance  
         cursor.execute("SELECT cash_balance FROM airline_finances ORDER BY date DESC LIMIT 1")
         balance_row = cursor.fetchone()
         current_cash = balance_row[0] if balance_row else 0
         
-        # Create MarketAircraft object
-        spec_data = json.loads(row[13])
-        spec = self._dict_to_spec(spec_data)
+        # Create MarketAircraft object for regular aircraft
         market_aircraft = MarketAircraft(
             id=row[0], spec=spec, condition=AircraftCondition(row[2]),
             age_years=row[3], total_flight_hours=row[4], cycles=row[5],
@@ -731,6 +801,90 @@ class AircraftMarketplace:
         conn.close()
         
         return balance_row[0] if balance_row else 0.0
+    
+    def get_current_points_balance(self) -> int:
+        """Get the player's current points balance"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("SELECT points FROM player_points LIMIT 1")
+        points_row = cursor.fetchone()
+        conn.close()
+        
+        return points_row[0] if points_row else 0
+    
+    def spend_points(self, points_amount: int, description: str = "Points spent") -> Tuple[bool, str, int]:
+        """
+        Spend points and return success status
+        Returns: (success, message, new_balance)
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        try:
+            # Get current points
+            cursor.execute("SELECT points FROM player_points LIMIT 1")
+            current_points = cursor.fetchone()[0]
+            
+            if current_points < points_amount:
+                return False, f"Insufficient points. Need {points_amount} but only have {current_points}.", current_points
+            
+            # Deduct points
+            new_balance = current_points - points_amount
+            cursor.execute("UPDATE player_points SET points = ?, spent_total = spent_total + ?", 
+                          (new_balance, points_amount))
+            
+            # Record transaction
+            cursor.execute("""
+                INSERT INTO points_transactions (transaction_type, points_change, description)
+                VALUES (?, ?, ?)
+            """, ("spend", -points_amount, description))
+            
+            conn.commit()
+            return True, f"Spent {points_amount} points successfully", new_balance
+            
+        except Exception as e:
+            conn.rollback()
+            return False, f"Error spending points: {str(e)}", 0
+        finally:
+            conn.close()
+    
+    def is_aircraft_points_only(self, aircraft_model: str) -> bool:
+        """Check if an aircraft can only be purchased with points"""
+        return aircraft_model == "A390"
+    
+    def add_points(self, points_amount: int, description: str = "Points earned") -> Tuple[bool, str, int]:
+        """
+        Add points to player account
+        Returns: (success, message, new_balance)
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        try:
+            # Get current points
+            cursor.execute("SELECT points FROM player_points LIMIT 1")
+            current_points = cursor.fetchone()[0]
+            
+            # Add points
+            new_balance = current_points + points_amount
+            cursor.execute("UPDATE player_points SET points = ?, earned_total = earned_total + ?", 
+                          (new_balance, points_amount))
+            
+            # Record transaction
+            cursor.execute("""
+                INSERT INTO points_transactions (transaction_type, points_change, description)
+                VALUES (?, ?, ?)
+            """, ("earn", points_amount, description))
+            
+            conn.commit()
+            return True, f"Earned {points_amount} points!", new_balance
+            
+        except Exception as e:
+            conn.rollback()
+            return False, f"Error adding points: {str(e)}", 0
+        finally:
+            conn.close()
     
     def update_cash_balance(self, amount: float, description: str = "Financial update") -> float:
         """Update airline's cash balance by adding/subtracting amount"""
