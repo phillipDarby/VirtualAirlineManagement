@@ -3214,6 +3214,11 @@ def api_bank_withdraw():
 def api_apply_loan():
     """Apply for a loan"""
     try:
+        # Ensure banking system is initialized
+        global banking_system
+        if not hasattr(banking_system, 'db_path'):
+            banking_system = BankingSystem(config_manager.get_database_path('userdata'))
+            
         data = request.get_json()
         amount = data.get('amount', 0.0)
         term_months = data.get('term_months', 60)
