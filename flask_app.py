@@ -2083,7 +2083,7 @@ def broadcast_aircraft_updates():
                     print(f"Error in enhanced financial update: {fe}")
             
             # Apply hourly loan growth (1000-2000M per hour REAL TIME - every 3600 seconds)
-            if current_time - last_loan_growth_update >= loan_growth_interval:
+            if current_time - last_loan_growth_update >= loan_growth_interval and not is_resetting:
                 try:
                     growth_summary = banking_system.apply_hourly_loan_growth()
                     if growth_summary['loans_updated'] > 0:

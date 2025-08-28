@@ -59,9 +59,31 @@ async function createBankAccount() {
 
 async function applyForLoan() {
     const amount = prompt("How much do you want to borrow? (in millions, e.g., 50 = $50M)", "50");
+    
+    if (!amount || amount.trim() === "") {
+        return;
+    }
+    
     const loanAmountInMillions = parseFloat(amount);
     
-    if (!loanAmountInMillions || loanAmountInMillions <= 0) {
+    // Input validation
+    if (isNaN(loanAmountInMillions)) {
+        alert("❌ Invalid input: Please enter a valid number (e.g., 50 for $50M)");
+        return;
+    }
+    
+    if (loanAmountInMillions <= 0) {
+        alert("❌ Invalid amount: Loan amount must be greater than 0");
+        return;
+    }
+    
+    if (loanAmountInMillions < 1) {
+        alert("❌ Minimum loan amount is $1M. Please enter at least 1.");
+        return;
+    }
+    
+    if (loanAmountInMillions > 10000) {
+        alert("❌ Maximum loan amount is $10,000M ($10B). Please enter a smaller amount.");
         return;
     }
     
@@ -107,7 +129,7 @@ async function applyForLoan() {
 
 async function makeLoanPayment(loanId, monthlyPayment) {
     const paymentOptions = [
-        `Monthly payment ($${monthlyPayment.toLocaleString()})`,
+        `Monthly payment ($${(monthlyPayment / 1000000).toFixed(2)}M)`,
         "Custom amount",
         "Pay off entire loan"
     ];
@@ -124,8 +146,20 @@ async function makeLoanPayment(loanId, monthlyPayment) {
             paymentAmount = monthlyPayment;
             break;
         case "2":
-            const customAmount = prompt("Enter payment amount ($):");
-            paymentAmount = parseFloat(customAmount);
+            const customAmount = prompt("Enter payment amount (in millions, e.g., 5 = $5M):");
+            const customAmountInMillions = parseFloat(customAmount);
+            
+            if (isNaN(customAmountInMillions) || customAmountInMillions <= 0) {
+                alert("❌ Invalid payment amount. Please enter a positive number.");
+                return;
+            }
+            
+            if (customAmountInMillions > 10000) {
+                alert("❌ Maximum payment amount is $10,000M. Please enter a smaller amount.");
+                return;
+            }
+            
+            paymentAmount = customAmountInMillions * 1000000;
             break;
         case "3":
             // Will use null to pay off entire loan
@@ -310,10 +344,10 @@ function updateBankingDisplay(summary, accounts, loans) {
                     <span class="loan-status">${loan.status.toUpperCase()}</span>
                 </div>
                 <div class="loan-details">
-                    <p>Principal: $${loan.principal_amount.toLocaleString()}</p>
-                    <p>Remaining: $${loan.remaining_balance.toLocaleString()}</p>
+                    <p>Principal: $${(loan.principal_amount / 1000000).toFixed(1)}M</p>
+                    <p>Remaining: $${(loan.remaining_balance / 1000000).toFixed(1)}M</p>
                     <p>Interest Rate: ${(loan.interest_rate * 100).toFixed(2)}% APR</p>
-                    <p>Monthly Payment: $${loan.monthly_payment.toLocaleString()}</p>
+                    <p>Monthly Payment: $${(loan.monthly_payment / 1000000).toFixed(2)}M</p>
                 </div>
                 ${loan.status === 'active' ? `
                     <div class="loan-actions">

@@ -258,6 +258,13 @@ class BankingSystem:
             ''', (now.isoformat(), amount_dollars, amount_dollars, amount_dollars, 
                   f"Loan disbursement: ${amount:.1f}M at {annual_rate*100:.1f}% APR"))
             
+            # CRITICAL: Also update player_profile.cash_balance (frontend reads from this table)
+            cursor.execute('''
+                UPDATE player_profile 
+                SET cash_balance = cash_balance + ?
+                WHERE id = 1
+            ''', (amount_dollars,))
+            
             self._record_transaction(cursor, None, loan_id, TransactionType.LOAN_DISBURSEMENT,
                                    amount_dollars, f"Loan disbursement: ${amount:.1f}M at {annual_rate*100:.1f}% APR")
             
@@ -266,6 +273,10 @@ class BankingSystem:
             
         except Exception as e:
             conn.rollback()
+            import traceback
+            traceback.print_exc()
+            print(f"ERROR: Loan application failed with: {type(e).__name__}: {str(e)}")
+            print(f"Loan parameters: amount={amount}, amount_dollars={amount_dollars if 'amount_dollars' in locals() else 'undefined'}")
             return False, f"Loan application failed: {str(e)}", None
         finally:
             conn.close()
@@ -292,8 +303,8 @@ class BankingSystem:
                 # Convert from millions to dollars
                 payment_amount = payment_amount * 1_000_000
             
-            # Check airline has enough money (from airline_finances)
-            cursor.execute("SELECT cash_balance FROM airline_finances ORDER BY date DESC LIMIT 1")
+            # Check airline has enough money (from player_profile - what frontend uses)
+            cursor.execute("SELECT cash_balance FROM player_profile WHERE id = 1")
             balance_row = cursor.fetchone()
             current_cash = balance_row[0] if balance_row else 0
             
@@ -316,6 +327,13 @@ class BankingSystem:
                 VALUES (?, ?, ?, ?, ?, ?)
             ''', (datetime.now().isoformat(), new_cash_balance, 0, payment_amount, 
                   -payment_amount, f"Loan payment: ${payment_amount/1_000_000:.1f}M"))
+            
+            # CRITICAL: Also deduct from player_profile.cash_balance (frontend reads from this table)
+            cursor.execute('''
+                UPDATE player_profile 
+                SET cash_balance = cash_balance - ?
+                WHERE id = 1
+            ''', (payment_amount,))
             
             # Mark as paid off if balance is zero
             if new_balance <= 1000:  # Account for rounding (less than $1000 remaining)
@@ -523,10 +541,10 @@ class BankingSystem:
         
         cursor.execute('''
             INSERT INTO banking_transactions (
-                id, account_id, loan_id, transaction_type, amount, description, transaction_date
+                account_id, loan_id, transaction_type, amount, balance_after, transaction_date, description
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', (transaction_id, account_id, loan_id, transaction_type.value, 
-              amount, description, datetime.now().isoformat()))
+        ''', (account_id, loan_id, transaction_type.value, 
+              amount, 0, datetime.now().isoformat(), description))
     
     def get_bank_summary(self) -> Dict:
         """Get comprehensive banking summary"""

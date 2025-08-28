@@ -254,6 +254,47 @@ def create_initial_database(db_path: str):
             )
         ''')
         
+        # Banking system tables (CRITICAL: needed for loans to work after reset)
+        print("Creating banking system tables...")
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS bank_accounts (
+                id TEXT PRIMARY KEY,
+                account_type TEXT NOT NULL,
+                balance REAL DEFAULT 0.0,
+                interest_rate REAL DEFAULT 0.02,
+                created_date TEXT NOT NULL,
+                last_interest_date TEXT NOT NULL
+            )
+        ''')
+        
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS loans (
+                id TEXT PRIMARY KEY,
+                principal_amount REAL NOT NULL,
+                remaining_balance REAL NOT NULL,
+                interest_rate REAL NOT NULL,
+                monthly_payment REAL NOT NULL,
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL,
+                status TEXT NOT NULL,
+                collateral_type TEXT,
+                collateral_value REAL
+            )
+        ''')
+        
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS banking_transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id TEXT,
+                loan_id TEXT,
+                transaction_type TEXT NOT NULL,
+                amount REAL NOT NULL,
+                balance_after REAL NOT NULL,
+                transaction_date TEXT NOT NULL,
+                description TEXT
+            )
+        ''')
+        
         print("Creating database indexes...")
         
         # Indexes for performance
@@ -266,6 +307,8 @@ def create_initial_database(db_path: str):
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_routes_airports ON routes(departure_airport, arrival_airport)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_route_assignments_aircraft ON route_assignments(aircraft_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_route_assignments_route ON route_assignments(route_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_loans_status ON loans(status)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_banking_transactions_date ON banking_transactions(transaction_date)")
         
         print("Creating database views...")
         

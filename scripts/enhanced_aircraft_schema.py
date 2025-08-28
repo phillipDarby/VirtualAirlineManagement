@@ -74,11 +74,17 @@ def create_enhanced_aircraft_schema(db_path: str):
         except sqlite3.OperationalError:
             print("   ℹ️ total_flights_completed column already exists")
 
-        # 2. Enhanced aircraft table with detailed state tracking
-        # Drop and recreate to ensure latest schema (including route memory)
-        cursor.execute('DROP TABLE IF EXISTS aircraft')
+        # 2. Enhanced aircraft table with detailed state tracking  
+        # First add missing columns to existing table if needed
+        try:
+            cursor.execute('ALTER TABLE aircraft ADD COLUMN created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')
+            print("   ✅ Added created_at column to aircraft table")
+        except sqlite3.OperationalError:
+            print("   ℹ️ created_at column already exists in aircraft table")
+        
+        # Use CREATE TABLE IF NOT EXISTS to work with initial_setup.py
         cursor.execute('''
-            CREATE TABLE aircraft (
+            CREATE TABLE IF NOT EXISTS aircraft (
                 id TEXT PRIMARY KEY,
                 registration TEXT UNIQUE NOT NULL,
                 model TEXT NOT NULL,
@@ -119,6 +125,7 @@ def create_enhanced_aircraft_schema(db_path: str):
                 current_passengers INTEGER DEFAULT 0,
                 
                 -- Timestamps
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 purchased_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 last_updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 

@@ -479,8 +479,8 @@ class EnhancedAircraftManager:
         finally:
             conn.close()
     
-    def update_base_airport(self, new_base_airport: str):
-        """Change the airline's base airport"""
+    def update_base_airport(self, new_base_airport: str, monthly_cost: float = None):
+        """Change the airline's base airport with optional cost override"""
         try:
             conn = self._get_connection()
             cursor = conn.cursor()
@@ -491,8 +491,13 @@ class EnhancedAircraftManager:
             """, (new_base_airport,))
             
             if cursor.fetchone()[0] == 0:
-                # Add new base airport with default values
-                monthly_cost, maintenance_discount, fuel_discount, crew_availability, airport_capacity = self.get_base_airport_cost_and_benefits(new_base_airport)
+                # Add new base airport with default values or provided cost
+                if monthly_cost is None:
+                    monthly_cost_calc, maintenance_discount, fuel_discount, crew_availability, airport_capacity = self.get_base_airport_cost_and_benefits(new_base_airport)
+                    monthly_cost = monthly_cost_calc
+                else:
+                    # Use provided cost and calculate other benefits based on airport
+                    _, maintenance_discount, fuel_discount, crew_availability, airport_capacity = self.get_base_airport_cost_and_benefits(new_base_airport)
                 
                 # Get airport name
                 cursor.execute("""
@@ -514,8 +519,10 @@ class EnhancedAircraftManager:
             print(f"✅ Base airport set to {new_base_airport}")
             
             conn.commit()
+            return True
             
         except Exception as e:
             print(f"Error updating base airport: {e}")
+            return False
         finally:
             conn.close()
